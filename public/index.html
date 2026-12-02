@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>HaulProof — FMCSA compliance calendar and readiness report</title>
+    <title>Rigdue — FMCSA compliance calendar and readiness report</title>
     <meta
       name="description"
       content="Enter a USDOT number and see which compliance items are late, which expire in the next 90 days, and what to do about each one."
@@ -17,13 +17,14 @@
         <span class="mark" aria-hidden="true">
           <svg viewBox="0 0 32 32" width="26" height="26"><rect width="32" height="32" rx="7" fill="#12324a" /><path d="M9 21V13h9l4 4v4h-3" stroke="#e9b65a" stroke-width="2" fill="none" /><circle cx="12" cy="21" r="1.8" fill="#e9b65a" /><circle cx="19" cy="21" r="1.8" fill="#e9b65a" /></svg>
         </span>
-        <span class="wordmark">HaulProof</span>
+        <span class="wordmark">Rigdue</span>
         <span class="tagline">Compliance calendar for small carriers</span>
       </div>
 
       <nav class="topnav" aria-label="Main">
         <button class="navlink" type="button" data-view="app" aria-current="page">Compliance check</button>
         <button class="navlink" type="button" data-view="about">About</button>
+        <button class="navlink" type="button" data-view="aboutus">About us</button>
       </nav>
 
       <div class="topbar-right">
@@ -90,7 +91,7 @@
             testing rates, and each of the seven CSA BASICs against the intervention threshold.
           </p>
           <p class="muted">
-            Every item cites its source. Nothing here is legal advice, and HaulProof is not affiliated with or endorsed
+            Every item cites its source. Nothing here is legal advice, and Rigdue is not affiliated with or endorsed
             by FMCSA or the U.S. Department of Transportation.
           </p>
         </section>
@@ -101,7 +102,7 @@
           <p class="eyebrow">About the product</p>
           <h1>Compliance that runs itself, for carriers with no compliance department.</h1>
           <p class="sub">
-            HaulProof is a compliance calendar and readiness report for small US motor carriers — fleets of one to
+            Rigdue is a compliance calendar and readiness report for small US motor carriers — fleets of one to
             twenty power units that have to keep FMCSA registrations, insurance filings and driver qualification files
             current without a safety director on staff.
           </p>
@@ -113,7 +114,7 @@
             A small carrier's authority usually dies from paperwork, not from an accident: a lapsed BMC-91, an
             MCS-150 that was never updated, a medical card that quietly expired, a UCR nobody registered. FMCSA
             publishes the facts, but the carrier still has to know which date matters, how early it matters, and what
-            to do. HaulProof turns that into one dated, ranked list.
+            to do. Rigdue turns that into one dated, ranked list.
           </p>
         </section>
 
@@ -179,13 +180,82 @@
             BASICs and intervention threshold. Fees and dates reflect the 2026 UCR schedule.
           </p>
           <p class="muted small">
-            HaulProof is an informational tool, not legal advice. It is not affiliated with, endorsed by, or acting for
+            Rigdue is an informational tool, not legal advice. It is not affiliated with, endorsed by, or acting for
             FMCSA or the U.S. Department of Transportation. Sample carriers are illustrative, not real companies.
           </p>
         </section>
 
         <div class="actions">
           <button class="btn primary" type="button" data-go="app">Check a carrier</button>
+        </div>
+      </div>
+
+      <div id="view-aboutus" hidden>
+        <section class="about-hero">
+          <p class="eyebrow">About us</p>
+          <h1>One list, kept for the carriers nobody keeps a list for.</h1>
+          <p class="sub">
+            Rigdue is an independent product company. We build one thing: the compliance calendar a small US carrier
+            actually needs, in the order it needs it.
+          </p>
+        </section>
+
+        <section class="about-section">
+          <h2>Why we started</h2>
+          <p>
+            Compliance software is sold to fleets with a safety director, an outside consultant and a filing service
+            already on retainer. The carrier with two trucks has none of that — just a folder, a calendar and whatever
+            the last inspector said. That gap is the whole reason Rigdue exists: the same regulatory dates, ranked, for
+            the operator who has to remember them alone.
+          </p>
+        </section>
+
+        <section class="about-section">
+          <h2>Who builds it</h2>
+          <div class="team">
+            <article class="member">
+              <div class="member-photo">
+                <img
+                  src="/img/co-founder.webp"
+                  alt="Portrait of Rigdue's co-founder"
+                  width="400"
+                  height="717"
+                  loading="lazy"
+                />
+              </div>
+              <div class="member-body">
+                <p class="eyebrow">Co-founder</p>
+                <h3>Rules, reports and the carrier experience</h3>
+                <p>
+                  Builds the rule set and the report a carrier hands to a broker: twenty checks, each traced to its
+                  regulation, each with the one step that closes it before a deadline passes.
+                </p>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section class="about-section">
+          <h2>How we work</h2>
+          <ul class="about-list">
+            <li><b>Read-only, on purpose.</b> We never file anything with FMCSA for you. The tool tells you what is due and what to do; the filing stays in your hands, where the liability belongs.</li>
+            <li><b>Every check has a citation.</b> If a rule is wrong or out of date, you can see exactly where it came from — and tell us.</li>
+            <li><b>No dark patterns.</b> No fake countdowns, no implied government approval, no upsell between you and a deadline.</li>
+          </ul>
+        </section>
+
+        <section class="about-section">
+          <h2>Talk to us</h2>
+          <p>
+            A rule that looks wrong, a deadline we are missing, or a fleet size we do not handle yet — open an issue on
+            the repository and it gets read.
+          </p>
+          <p><a class="text-link" href="https://github.com/hossam8200/rigdue/issues" rel="noopener">github.com/hossam8200/rigdue</a></p>
+        </section>
+
+        <div class="actions">
+          <button class="btn primary" type="button" data-go="app">Check a carrier</button>
+          <button class="btn ghost" type="button" data-go="about">What the product does</button>
         </div>
       </div>
     </main>
