@@ -1,0 +1,74 @@
+import { getStore } from './store.js';
+import { buildReport } from './rules.js';
+import { fetchCarrierFromFmcsa } from './fmcsa.js';
+
+const JSON_HEADERS = {
+  'content-type': 'application/json; charset=utf-8',
+  'cache-control': 'no-store',
+};
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
+}
+
+async function handleApi(request, env, url) {
+  const path = url.pathname.replace(/\/+$/, '');
+
+  if (path === '/api/health') {
+    const store = await getStore(env);
+    return json({ ok: true, store: store.kind, fmcsa: Boolean(env.FMCSA_WEBKEY) });
+  }
+
+  if (path === '/api/carriers' && request.method === 'GET') {
+    const store = await getStore(env);
+    const carriers = await store.listCarriers();
+    return json({ carriers });
+  }
+
+  const match = path.match(/^\/api\/report\/([^/]+)$/);
+  if (match && request.method === 'GET') {
+    const dot = decodeURIComponent(match[1]).replace(/\D/g, '');
+    if (!dot) return json({ error: 'Enter a USDOT number (digits only).' }, 400);
+
+    const store = await getStore(env);
+    let record = await store.getCarrier(dot);
+
+    if (!record) record = await fetchCarrierFromFmcsa(dot, env);
+
+    if (!record) {
+      return json(
+        {
+          error: 'No record found for USDOT ' + dot,
+          hint: 'This build ships with sample carriers only. Live FMCSA lookup turns on when an FMCSA_WEBKEY secret is added.',
+        },
+        404,
+      );
+    }
+
+    return json(buildReport(record));
+  }
+
+  return json({ error: 'Not found' }, 404);
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
+    if (url.pathname.startsWith('/api/')) {
+      try {
+        return await handleApi(request, env, url);
+      } catch (error) {
+        console.error('API error:', error && error.stack);
+        return json({ error: 'Unexpected server error' }, 500);
+      }
+    }
+
+    const asset = await env.ASSETS.fetch(request);
+    if (asset.status === 404 && request.method === 'GET') {
+      const fallback = await env.ASSETS.fetch(new Request(new URL('/', url.origin), request));
+      if (fallback.status === 200) return fallback;
+    }
+    return asset;
+  },
+};
