@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HaulProof — FMCSA compliance calendar and readiness report</title>
+    <meta
+      name="description"
+      content="Enter a USDOT number and see which compliance items are late, which expire in the next 90 days, and what to do about each one."
+    />
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312324a'/%3E%3Cpath d='M9 21V13h9l4 4v4h-3' stroke='%23e9b65a' stroke-width='2' fill='none'/%3E%3Ccircle cx='12' cy='21' r='1.8' fill='%23e9b65a'/%3E%3Ccircle cx='19' cy='21' r='1.8' fill='%23e9b65a'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="26" height="26"><rect width="32" height="32" rx="7" fill="#12324a" /><path d="M9 21V13h9l4 4v4h-3" stroke="#e9b65a" stroke-width="2" fill="none" /><circle cx="12" cy="21" r="1.8" fill="#e9b65a" /><circle cx="19" cy="21" r="1.8" fill="#e9b65a" /></svg>
+        </span>
+        <span class="wordmark">HaulProof</span>
+        <span class="tagline">Compliance calendar for small carriers</span>
+      </div>
+
+      <nav class="topnav" aria-label="Main">
+        <button class="navlink" type="button" data-view="app" aria-current="page">Compliance check</button>
+        <button class="navlink" type="button" data-view="about">About</button>
+      </nav>
+
+      <div class="topbar-right">
+        <span class="sample-badge" id="data-badge">Sample data</span>
+      </div>
+    </header>
+
+    <main>
+      <div id="view-app">
+        <section class="hero">
+          <h1>Know what your authority needs next.</h1>
+          <p class="sub">
+            One USDOT number in, and you get every filing, certificate and driver document that is late or about to
+            expire — with the exact fix for each one.
+          </p>
+          <form id="lookup" class="lookup" autocomplete="off">
+            <label class="field">
+              <span class="field-label">USDOT number</span>
+              <input id="dot" name="dot" inputmode="numeric" placeholder="3125847" spellcheck="false" />
+            </label>
+            <button type="submit" class="btn primary">Check readiness</button>
+          </form>
+          <div class="chips" id="chips" aria-label="Sample carriers"></div>
+          <p class="form-error" id="error" role="alert" hidden></p>
+        </section>
+
+        <section id="report" hidden>
+          <div class="report-head card">
+            <div class="score-block">
+              <div class="ring" id="ring"></div>
+              <div>
+                <p class="eyebrow">Readiness score</p>
+                <h2 id="carrier-name">—</h2>
+                <p class="meta" id="carrier-meta">—</p>
+              </div>
+            </div>
+            <div class="counts" id="counts"></div>
+          </div>
+
+          <nav class="tabs" role="tablist" aria-label="Report sections">
+            <button class="tab" role="tab" data-tab="overview" aria-selected="true">Gaps</button>
+            <button class="tab" role="tab" data-tab="calendar" aria-selected="false">12-month calendar</button>
+            <button class="tab" role="tab" data-tab="drivers" aria-selected="false">Drivers</button>
+            <button class="tab" role="tab" data-tab="csa" aria-selected="false">Safety (CSA)</button>
+          </nav>
+
+          <div class="panel" data-panel="overview" id="panel-overview"></div>
+          <div class="panel" data-panel="calendar" id="panel-calendar" hidden></div>
+          <div class="panel" data-panel="drivers" id="panel-drivers" hidden></div>
+          <div class="panel" data-panel="csa" id="panel-csa" hidden></div>
+
+          <div class="actions">
+            <button class="btn ghost" id="print-btn">Download snapshot (PDF)</button>
+            <span class="actions-note">Prints a one-page summary you can send to a broker or insurer.</span>
+          </div>
+        </section>
+
+        <section class="explain card" id="explain">
+          <h2>What this page checks</h2>
+          <p>
+            Twenty checks drawn from the FMCSA registration and safety regulations: operating authority, the BOC-3
+            process agent, liability insurance filings, the MCS-150 update, UCR and IRP registration, the new-entrant
+            audit window, CDL and medical certificates, the annual MVR review, Clearinghouse annual queries, random
+            testing rates, and each of the seven CSA BASICs against the intervention threshold.
+          </p>
+          <p class="muted">
+            Every item cites its source. Nothing here is legal advice, and HaulProof is not affiliated with or endorsed
+            by FMCSA or the U.S. Department of Transportation.
+          </p>
+        </section>
+      </div>
+
+      <div id="view-about" hidden>
+        <section class="about-hero">
+          <p class="eyebrow">About the product</p>
+          <h1>Compliance that runs itself, for carriers with no compliance department.</h1>
+          <p class="sub">
+            HaulProof is a compliance calendar and readiness report for small US motor carriers — fleets of one to
+            twenty power units that have to keep FMCSA registrations, insurance filings and driver qualification files
+            current without a safety director on staff.
+          </p>
+        </section>
+
+        <section class="about-section">
+          <h2>Why it exists</h2>
+          <p>
+            A small carrier's authority usually dies from paperwork, not from an accident: a lapsed BMC-91, an
+            MCS-150 that was never updated, a medical card that quietly expired, a UCR nobody registered. FMCSA
+            publishes the facts, but the carrier still has to know which date matters, how early it matters, and what
+            to do. HaulProof turns that into one dated, ranked list.
+          </p>
+        </section>
+
+        <section class="about-section">
+          <h2>What it does today</h2>
+          <ul class="about-list">
+            <li><b>Readiness score.</b> A 0–100 score with a Ready / Needs attention / Action needed grade, so the state of the authority is one number before it is twenty rows.</li>
+            <li><b>Severity-ranked gaps.</b> Critical, warning and upcoming items, each with what is wrong, why it costs money, and the concrete next step.</li>
+            <li><b>Twelve-month calendar.</b> Every dated obligation for the next year — insurance renewal, MCS-150, UCR, audit window, CDL and medical expiries — in the order they will hit.</li>
+            <li><b>Driver file tracker.</b> CDL, DOT medical card, annual MVR and Clearinghouse annual query per driver, with days remaining.</li>
+            <li><b>Safety (CSA) review.</b> All seven BASICs against the 65 intervention threshold, with the usual cause and fix for each one.</li>
+            <li><b>Printable snapshot.</b> A one-page PDF-style summary a carrier can hand to a broker, an insurer or a new-entrant auditor.</li>
+            <li><b>Twenty cited checks.</b> Each item names its regulation, so nothing here is an unexplained opinion.</li>
+            <li><b>Sample fleet included.</b> Three carriers — healthy, failing and brand new — so the report can be explored without an account.</li>
+          </ul>
+        </section>
+
+        <section class="about-section">
+          <h2>Planned next</h2>
+          <div class="roadmap">
+            <article class="roadmap-item">
+              <span class="phase">Now</span>
+              <h3>Live carrier data</h3>
+              <p>Turn on the FMCSA QCMobile adapter so any USDOT number resolves to a real record, not only the sample fleet.</p>
+            </article>
+            <article class="roadmap-item">
+              <span class="phase">Next</span>
+              <h3>Carrier accounts and saved fleets</h3>
+              <p>Sign in, add your own carrier and drivers, and keep the record saved between visits instead of re-entering it.</p>
+            </article>
+            <article class="roadmap-item">
+              <span class="phase">Next</span>
+              <h3>Email and SMS reminders</h3>
+              <p>Dated alerts at 90, 30 and 7 days before each obligation, plus a weekly digest — the part that actually prevents a lapse.</p>
+            </article>
+            <article class="roadmap-item">
+              <span class="phase">Later</span>
+              <h3>Document vault</h3>
+              <p>Upload the insurance certificate, medical cards and MVRs, and let each checklist item link to its proof.</p>
+            </article>
+            <article class="roadmap-item">
+              <span class="phase">Later</span>
+              <h3>Broker-ready compliance packet</h3>
+              <p>One link that shows current authority, insurance and safety status, generated for onboarding packets.</p>
+            </article>
+            <article class="roadmap-item">
+              <span class="phase">Later</span>
+              <h3>Multi-carrier view for consultants</h3>
+              <p>A single dashboard for the bookkeepers and permit services that already manage several small fleets.</p>
+            </article>
+          </div>
+          <p class="muted small">
+            Deliberately out of scope: filing anything with FMCSA on a carrier's behalf, acting as a BOC-3 process agent,
+            and giving legal advice.
+          </p>
+        </section>
+
+        <section class="about-section">
+          <h2>Where the rules come from</h2>
+          <p>
+            49 CFR Parts 366, 382, 383, 385, 387, 390, 391; the FMCSA Licensing &amp; Insurance and MCS-150 process; the
+            Unified Carrier Registration Plan and the International Registration Plan; and the Safety Measurement System
+            BASICs and intervention threshold. Fees and dates reflect the 2026 UCR schedule.
+          </p>
+          <p class="muted small">
+            HaulProof is an informational tool, not legal advice. It is not affiliated with, endorsed by, or acting for
+            FMCSA or the U.S. Department of Transportation. Sample carriers are illustrative, not real companies.
+          </p>
+        </section>
+
+        <div class="actions">
+          <button class="btn primary" type="button" data-go="app">Check a carrier</button>
+        </div>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <p>
+        Data sources: FMCSA Licensing &amp; Insurance, SAFER/MCMIS, the Safety Measurement System, and the FMCSA open data
+        program. Fees and deadlines reflect 49 CFR and the 2026 UCR schedule.
+      </p>
+      <p class="muted">Informational tool. Not legal advice. Not affiliated with or endorsed by FMCSA or DOT.</p>
+    </footer>
+
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>
