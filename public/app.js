@@ -180,7 +180,7 @@ function renderDrivers(report) {
         <tbody>${rows}</tbody>
       </table>
     </div>
-    <p class="muted" style="font-size:13px">Dates only. HaulProof does not store licence numbers or test results.</p>`;
+    <p class="muted" style="font-size:13px">Dates only. Rigdue does not store licence numbers or test results.</p>`;
 }
 
 function renderCsa(report) {
@@ -273,30 +273,38 @@ $('#lookup').addEventListener('submit', (event) => {
 
 $('#print-btn').addEventListener('click', () => window.print());
 
-// Top-level views: the compliance check and the about page. The hash is the source of truth,
-// so /#about can be linked to directly.
-function applyRoute() {
-  const view = window.location.hash === '#about' ? 'about' : 'app';
-  const appView = $('#view-app');
-  const aboutView = $('#view-about');
-  if (!appView || !aboutView) return;
+// Top-level views: the compliance check, the product page and the team page. The hash is the
+// source of truth, so /#about and /#about-us can be linked to directly.
+const VIEWS = { app: 'view-app', about: 'view-about', aboutus: 'view-aboutus' };
+const VIEW_HASH = { app: '#check', about: '#about', aboutus: '#about-us' };
 
-  appView.hidden = view !== 'app';
-  aboutView.hidden = view !== 'about';
+function currentView() {
+  const hash = window.location.hash;
+  if (hash === '#about') return 'about';
+  if (hash === '#about-us') return 'aboutus';
+  return 'app';
+}
+
+function applyRoute() {
+  const view = currentView();
+  Object.entries(VIEWS).forEach(([name, id]) => {
+    const el = $('#' + id);
+    if (el) el.hidden = name !== view;
+  });
   document.querySelectorAll('.topnav .navlink').forEach((link) => {
     if (link.dataset.view === view) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
 
-  if (window.__haulproofRouted) window.scrollTo({ top: 0, behavior: 'smooth' });
-  window.__haulproofRouted = true;
+  if (window.__rigdueRouted) window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.__rigdueRouted = true;
 }
 
 function wireNav() {
   document.querySelectorAll('[data-view], [data-go]').forEach((el) => {
     el.addEventListener('click', () => {
       const target = el.dataset.view || el.dataset.go;
-      window.location.hash = target === 'about' ? '#about' : '#check';
+      window.location.hash = VIEW_HASH[target] || '#check';
       applyRoute();
     });
   });
