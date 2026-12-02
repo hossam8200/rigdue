@@ -13,8 +13,9 @@ and no support rota.
 - [x] Printable one-page snapshot
 - [x] D1 persistence with a memory fallback, three sample carriers
 - [x] About page and in-product overview
+- [x] About us page with the co-founder profile
 - [x] Product documentation under `docs/`
-- [x] Repository published at github.com/hossam8200/haulproof
+- [x] Repository published at github.com/hossam8200/rigdue
 - [ ] Turn on the QCMobile adapter with a real WebKey
 
 ## Next — make it a product someone can pay for

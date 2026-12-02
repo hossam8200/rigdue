@@ -1,6 +1,6 @@
 # Rule reference
 
-Every check HaulProof runs: when it fires, at what severity, what due date it carries, the rule behind it, and
+Every check Rigdue runs: when it fires, at what severity, what due date it carries, the rule behind it, and
 the action it suggests. All implemented in `worker/rules.js`.
 
 Severity meanings:

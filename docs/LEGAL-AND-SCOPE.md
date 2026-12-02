@@ -1,6 +1,6 @@
 # Scope, legal position and disclaimers
 
-HaulProof is a **read-only informational tool**. This file records the boundaries the product is built to stay
+Rigdue is a **read-only informational tool**. This file records the boundaries the product is built to stay
 inside, and why.
 
 ## What the product may do

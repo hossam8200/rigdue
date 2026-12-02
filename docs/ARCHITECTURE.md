@@ -1,6 +1,6 @@
 # Architecture
 
-HaulProof is one Cloudflare Worker with two jobs: serve a JSON API under `/api/*`, and serve the static
+Rigdue is one Cloudflare Worker with two jobs: serve a JSON API under `/api/*`, and serve the static
 single-page interface from `public/`. There is no framework, no bundler and no build step — the files in the
 repository are exactly the files that are deployed.
 
@@ -87,11 +87,11 @@ helper on every interpolated string, so carrier names and driver names cannot in
 
 Two levels of navigation, both hash-based:
 
-- top-level views — `#check` (default) and `#about`;
+- top-level views — `#check` (default), `#about` (the product) and `#about-us` (the team);
 - report tabs — Gaps, 12-month calendar, Drivers, Safety (CSA).
 
 Printing is a stylesheet concern, not a second renderer: `@media print` hides the chrome, the tabs and the
-about view, and prints the visible panel as a one-page snapshot.
+about views, and prints the visible panel as a one-page snapshot.
 
 ## Deployment
 
