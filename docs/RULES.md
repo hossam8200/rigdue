@@ -1,0 +1,76 @@
+# Rule reference
+
+Every check HaulProof runs: when it fires, at what severity, what due date it carries, the rule behind it, and
+the action it suggests. All implemented in `worker/rules.js`.
+
+Severity meanings:
+
+- **Critical** — the carrier is (or is about to be) illegal or uninsured; a load can be rejected, a citation
+  issued, or the authority revoked.
+- **Warning** — legal today, but a missed step turns it critical within weeks, or an auditor would write it up.
+- **Upcoming** — informational, dated, and worth putting on the calendar.
+
+## Registration and authority
+
+| # | Check | Fires when | Severity | Due date | Source |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Operating authority active | `authority_status !== "active"` | critical | — | FMCSA Licensing & Insurance |
+| 2 | BOC-3 process agent on file | `boc3_on_file` is false | critical | — | 49 CFR Part 366 |
+| 3 | Liability insurance filing | BMC-91/91X expiry within 30 days, or already lapsed | critical if lapsed, warning within 30 days | `insurance_expiry` | FMCSA L&I (BMC-91/91X) |
+| 4 | MCS-150 update | due within 120 days, or overdue — 18 months from authority grant for a new entrant, otherwise 24 months from the last update | critical if overdue, warning within 45 days | computed | 49 CFR 390.19 |
+| 5 | UCR registration | `ucr_year` is missing or before the current year | critical | 1 January | Unified Carrier Registration Plan |
+| 6 | IRP apportioned registration | `irp_year` before the current year | warning | 31 January | International Registration Plan |
+
+## Safety windows
+
+| # | Check | Fires when | Severity | Due date | Source |
+| --- | --- | --- | --- | --- | --- |
+| 7 | New-entrant safety audit | authority granted, and the audit window has not closed more than a year ago | warning once the 18-month window is open, else upcoming | authority granted + 18 months | 49 CFR 385.308 |
+| 8–14 | Seven CSA BASICs | percentile ≥ 65 | critical at ≥ 80, warning from 65 | — | FMCSA Safety Measurement System |
+
+The seven BASICs are Unsafe Driving, Hours-of-Service Compliance, Driver Fitness, Controlled Substances /
+Alcohol, Vehicle Maintenance, Hazardous Materials Compliance and the Crash Indicator. Each row carries a short
+"what it means" and "if it moves" explanation for the carrier.
+
+## Driver files
+
+| # | Check | Fires when | Severity | Due date | Source |
+| --- | --- | --- | --- | --- | --- |
+| 15 | DOT medical certificate | expiry within 45 days, or expired | critical if expired, warning within 30 days | `med_card_expiry` | 49 CFR 391.45 |
+| 16 | CDL | expiry within 60 days, or expired | critical if expired, warning within 30 days | `cdl_expiry` | 49 CFR 383.23 |
+| 17 | Annual MVR review | last pull more than 365 days ago | warning | last pull + 365 days | 49 CFR 391.25 |
+| 18 | Clearinghouse annual query | last query more than 365 days ago | warning | last query + 365 days | 49 CFR Part 382 Subpart G |
+| 19 | Random testing coverage | recorded pool coverage below 50% | warning | — | 49 CFR 382.305 |
+| 20 | No driver files tracked | the carrier has no drivers on file | upcoming | — | 49 CFR Part 391 |
+
+## Why each item carries three fields
+
+- **detail** — the fact, with dates and days, not a generic sentence.
+- **why** — the commercial consequence, which is what makes a carrier act: a revoked authority, a rejected
+  load, a voided claim, an audit finding.
+- **action** — one step, phrased as an instruction, that closes the item. Not "review compliance"; "book the
+  DOT physical; the examiner issues the card the same visit and a copy goes in the file".
+
+## Scoring
+
+```
+penalty = 16 × critical + 7 × warning + 2 × upcoming
+score   = clamp(100 − penalty, 4, 100)
+```
+
+| Score | Grade | Label |
+| --- | --- | --- |
+| 85–100 | `ready` | Ready |
+| 60–84 | `watch` | Needs attention |
+| 4–59 | `action` | Action needed |
+
+The floor of 4 is intentional: a fleet with a dead authority and five expired medical cards should read as
+"4, action needed", not as a zero that looks like a rendering bug.
+
+## Adding a rule
+
+1. Add the `push({...})` block in `buildReport`, with `key`, `area`, `title`, `detail`, `why`, `severity`,
+   `source`, `action`, and `dueDate` when the item is dated.
+2. If it needs new carrier or driver fields, add them to the schema and `CARRIER_COLUMNS` in `store.js`, to the
+   seed in `seed.js`, and to the `carrier` mapping in `buildReport` if the interface shows it.
+3. Update this file.
