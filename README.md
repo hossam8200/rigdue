@@ -1,8 +1,8 @@
-# HaulProof
+# Rigdue
 
 **FMCSA compliance calendar and readiness report for small US motor carriers (1–20 power units).**
 
-Enter a USDOT number and HaulProof returns every registration, insurance filing, safety window and driver
+Enter a USDOT number and Rigdue returns every registration, insurance filing, safety window and driver
 document that is late or about to expire — ranked by severity, each with the regulation behind it and the
 concrete next step.
 
@@ -22,7 +22,7 @@ concrete next step.
 | Live FMCSA data | Off by default; switches on with an `FMCSA_WEBKEY` secret |
 
 The deployed hostname still carries the project's first working title, *truckfile*. The product name is
-**HaulProof**.
+**Rigdue**.
 
 ## What it does
 
@@ -101,7 +101,7 @@ is fetched unless `FMCSA_WEBKEY` is set.
 
 ## Scope and disclaimers
 
-- Read-only. HaulProof does not file anything with FMCSA on a carrier's behalf, and is not a process agent.
+- Read-only. Rigdue does not file anything with FMCSA on a carrier's behalf, and is not a process agent.
 - Stores dates only: no licence numbers, no SSNs, no drug-test results.
 - Not affiliated with or endorsed by FMCSA or the U.S. Department of Transportation. Informational tool, not
   legal advice. Sample carriers are illustrative, not real companies.

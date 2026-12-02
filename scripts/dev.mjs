@@ -21,6 +21,7 @@ const MIME = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.ico': 'image/x-icon',
+  '.webp': 'image/webp',
   '.txt': 'text/plain; charset=utf-8',
 };
 
@@ -69,5 +70,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`HaulProof dev server on http://${HOST}:${PORT}`);
+  console.log(`Rigdue dev server on http://${HOST}:${PORT}`);
 });
