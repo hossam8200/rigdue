@@ -1,0 +1,11 @@
+{
+  "name": "haulproof",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "FMCSA compliance calendar and readiness report for small US motor carriers.",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "start": "node scripts/dev.mjs"
+  }
+}
