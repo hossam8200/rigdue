@@ -19,7 +19,8 @@ concrete next step.
 | Production | https://truckfile-89m0sp.freebuff.site |
 | Preview | https://truckfile-89m0sp-preview.freebuff.site |
 | Runtime | Cloudflare Workers (ES modules) + D1 + static assets |
-| Live FMCSA data | On by default, keyless, via the DOT open-data census feed; `FMCSA_WEBKEY` is optional enrichment |
+| Live FMCSA data | On by default, keyless: DOT open-data census feed + the SAFER company snapshot (`FMCSA_WEBKEY` optional enrichment) |
+| Carrier records | Real FMCSA records only. No demo carriers are seeded; every stored carrier came from a lookup |
 
 The deployed hostname still carries the project's first working title, *truckfile*. The product name is
 **Rigdue**.
@@ -32,10 +33,10 @@ The deployed hostname still carries the project's first working title, *truckfil
 - **Driver file tracker** — CDL, DOT medical card, annual MVR and Clearinghouse annual query per driver.
 - **Safety (CSA) review** — the seven BASICs against the 65 intervention threshold.
 - **Printable snapshot** — a one-page summary for a broker, insurer or new-entrant auditor.
-- **Sample fleet** — three carriers (healthy, failing, brand new) so the report is explorable with no account.
+- **Real carrier data** — any USDOT number resolves to its FMCSA record: legal name, USDOT status, operating authority, MCS-150 date, 24 months of roadside inspections and 24 months of crashes, straight from the SAFER snapshot.
 
-Twenty checks in total: thirteen registration, insurance, safety-window and driver checks plus the seven CSA
-BASICs. The full list with triggers, severities and citations is in [docs/RULES.md](docs/RULES.md).
+Twenty-two checks in total: fifteen registration, insurance, safety-window, crash-record and driver checks plus
+the seven CSA BASICs. The full list with triggers, severities and citations is in [docs/RULES.md](docs/RULES.md).
 
 ## Run locally
 
@@ -51,24 +52,24 @@ shim, and falls back to an in-memory store when no D1 binding is present.
 
 | Method | Path | Returns |
 | --- | --- | --- |
-| `GET` | `/api/health` | `{ ok, store: "d1" \| "memory", fmcsa: boolean }` |
-| `GET` | `/api/carriers` | the carriers available for the sample chips |
+| `GET` | `/api/health` | `{ ok, store: "d1" \| "memory", fmcsa: boolean, safer: boolean }` |
+| `GET` | `/api/carriers` | carriers already looked up and saved, with source and last check time |
 | `GET` | `/api/report/:dot` | the full report for one USDOT number (404 if unknown) |
 
 ```bash
 curl -s localhost:3002/api/health
-curl -s localhost:3002/api/report/3125847 | head -40
+curl -s localhost:3002/api/report/264184 | head -40
 ```
 
 ## Deploy
 
-`deploy.json` is the Workers manifest: one ES-module entrypoint, all five worker modules listed explicitly
+`deploy.json` is the Workers manifest: one ES-module entrypoint, all four worker modules listed explicitly
 (so the relative imports resolve), and `public/` served as static assets.
 
 Bindings:
 
-- **`DB`** — D1 database. Optional. Tables are created and the sample fleet seeded on the first request; if D1
-  is unavailable or holds data from a bad clock, the app rebuilds it and falls back to memory on failure.
+- **`DB`** — D1 database. Optional. Tables are created on the first request and looked-up carriers are upserted
+  into them; demo rows from earlier builds are deleted once on startup. Without D1 the app keeps carriers in memory.
 - **`FMCSA_WEBKEY`** — optional secret, not required. Unknown USDOT numbers are resolved live from the FMCSA
   public census feed; when this secret is set, the QCMobile API is tried first and the public feed is the fallback.
 
@@ -76,10 +77,9 @@ Bindings:
 
 ```
 worker/index.js     router: /api/*, otherwise pass through to static assets
-worker/rules.js     the domain core — the twenty checks, scoring, calendar (pure, no I/O)
-worker/store.js     D1 + in-memory stores, schema, seeding, day-offset materialisation
-worker/seed.js      sample fleet as day offsets from "today"
-worker/fmcsa.js     live lookup: public census feed first, QCMobile when a WebKey is set
+worker/rules.js     the domain core — the twenty-two checks, scoring, calendar (pure, no I/O)
+worker/store.js     D1 + in-memory stores, schema and migrations, carrier upsert, date materialisation
+worker/fmcsa.js     live lookup: public census feed + SAFER snapshot, QCMobile when a WebKey is set
 public/             index.html, styles.css, app.js — the interface, no framework, no build
 scripts/dev.mjs     dependency-free local server
 deploy.json         Workers manifest
@@ -89,23 +89,29 @@ More detail:
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — request flow, modules, data model, decisions and trade-offs.
 - [docs/RULES.md](docs/RULES.md) — every check: trigger, severity, due date, citation, suggested action.
-- [docs/DATA.md](docs/DATA.md) — D1 schema, seed format, FMCSA QCMobile and open-data sources.
+- [docs/DATA.md](docs/DATA.md) — D1 schema, FMCSA open-data and SAFER sources.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — what ships next and what is deliberately out of scope.
 - [docs/LEGAL-AND-SCOPE.md](docs/LEGAL-AND-SCOPE.md) — what the product may and may not do in the US market.
 
 ## Data
 
-`worker/seed.js` holds three carriers shaped like public FMCSA records. Dates are stored as **day offsets**
-from "today" and materialised at read time, so a demo seeded months ago is still coherent.
+There is no sample data. Every carrier comes from two keyless public FMCSA sources, fetched in parallel on the
+first lookup and then stored:
 
-Any other USDOT number is resolved live from the FMCSA Company Census File on
-<https://data.transportation.gov> — no key, no account. That feed carries identity, authority status, fleet
-size, driver count, MCS-150 date and safety rating, but not insurance filings, UCR, BOC-3 or CSA percentiles,
-so a live record reports those as unverified and is never graded *Ready* on incomplete evidence.
+1. **Company Census File** on <https://data.transportation.gov> (Socrata view `az4n-8mr2`) — legal and DBA name,
+   physical state, USDOT status, power units, MCS-150 date, safety rating.
+2. **SAFER company snapshot** on <https://safer.fmcsa.dot.gov> — entity type, out-of-service date, operating
+   authority, MC number, driver count, 24 months of roadside inspections with out-of-service counts, and 24
+   months of reportable crashes (fatal, injury, tow-away).
+
+Neither source carries insurance filings (BMC-91/91X), UCR registration year, the BOC-3 filing, authority grant
+dates, CSA BASIC percentiles or driver qualification dates. Those are reported as **unverified** rather than
+guessed, and a record missing them is capped at 79 / *Needs attention*, so it can never be graded *Ready* on
+incomplete evidence. `FMCSA_WEBKEY`, when set, adds the QCMobile developer API ahead of the public feed.
 
 ## Scope and disclaimers
 
 - Read-only. Rigdue does not file anything with FMCSA on a carrier's behalf, and is not a process agent.
 - Stores dates only: no licence numbers, no SSNs, no drug-test results.
 - Not affiliated with or endorsed by FMCSA or the U.S. Department of Transportation. Informational tool, not
-  legal advice. Sample carriers are illustrative, not real companies.
+  legal advice. Carrier data is shown as FMCSA publishes it.

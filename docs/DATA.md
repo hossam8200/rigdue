@@ -25,6 +25,16 @@ decision: the fields below are enough to compute every deadline, and nothing bel
 | `safety_rating` | TEXT | `None`, `Satisfactory`, `Conditional`, `Unsatisfactory` |
 | `irp_year` | INTEGER | apportioned registration year |
 | `random_pool_pct` | INTEGER | share of drivers covered by the random pool this year |
+| `source` | TEXT | which live source wrote the row: `fmcsa-public`, `safer`, `qc-mobile` |
+| `entity_type` | TEXT | SAFER entity type, e.g. `CARRIER/SHIPPER/CARGO TANK/BROKER` |
+| `mc_number` | TEXT | `MC-`/`MX-`/`FF-` number from SAFER |
+| `out_of_service_date` | TEXT | date of an out-of-service order, null when none |
+| `safety_json` | TEXT | SAFER 24-month inspection and crash counts (see below) |
+| `checked_at` | TEXT | ISO timestamp of the last FMCSA lookup |
+
+`safety_json` holds the SAFER snapshot counts: `inspectionsTotal`, `vehicleInspections`, `driverInspections`,
+`hazmatInspections`, `vehicleOos`, `driverOos`, `hazmatOos`, `crashesFatal`, `crashesInjury`, `crashesTow`,
+`crashesTotal`, `windowEnd` and `driverCount`.
 
 ### `drivers`
 
@@ -48,18 +58,22 @@ decision: the fields below are enough to compute every deadline, and nothing bel
 | `violations` | INTEGER | violations in the measurement period |
 | `inspections` | INTEGER | inspections in the measurement period |
 
-Schema creation and seeding run on the first request (`ensureSchema`). Existing rows are never mutated; the
-dataset is rebuilt only when it is empty or when the probe row shows a bad clock (see
-[ARCHITECTURE.md](ARCHITECTURE.md#dates-as-day-offsets)).
+Schema creation and column migrations run on the first request (`ensureSchema`): `CREATE TABLE IF NOT EXISTS`
+followed by `ALTER TABLE carriers ADD COLUMN` for the six columns added after the first release. Rows written by
+an earlier build that carried the three demo carriers have no `source`, and are deleted once on startup so only
+looked-up carriers remain. Every lookup is upserted on `dot`, so re-checking a carrier refreshes its row.
 
-## Seed format
+## Carrier records
 
-`worker/seed.js` returns `[{ carrier, drivers, basics }]` where every date field is a **day offset** from today:
-`-41` is 41 days ago, `18` is 18 days from now. `store.js` materialises offsets into ISO dates at read time, and
-passes any string that is not numeric through unchanged.
+There is no seed dataset. A carrier row exists because someone looked up its USDOT number, and the interface's
+carrier chips read from `/api/carriers`, which lists exactly those rows with their `source` and `checkedAt`.
 
-Add a sample carrier by appending to `seedData()`; the sample chips in the interface read from
-`/api/carriers`, so it appears without touching the front end.
+`store.js` still materialises numeric date fields as **day offsets** (`-41` is 41 days ago, `18` is 18 days from
+now) and passes ISO strings through unchanged. Live lookups always write ISO dates, so the offset form is only
+legacy tolerance.
+
+Drivers and CSA BASIC rows are never written by a lookup: FMCSA publishes neither, so a real carrier starts with
+no driver files and no BASIC percentiles, and the report says so.
 
 ## Live FMCSA data
 
@@ -73,7 +87,20 @@ Add a sample carrier by appending to `seedData()`; the sample chips in the inter
 - Fields it does **not** carry are returned as `partial` and surfaced in the report as one "could not be checked
   automatically" item: insurance filing and expiry, UCR year, BOC-3, authority grant date, CSA percentiles and
   driver qualification dates.
-- Because a record is incomplete, a live report is capped at 79 (*Needs attention*) rather than ever showing *Ready*.
+
+### 0b. SAFER company snapshot (default, no credentials)
+
+- `GET https://safer.fmcsa.dot.gov/query.asp?searchtype=ANY&query_type=queryCarrierSnapshot&query_param=USDOT&query_string={dot}`
+- Server-rendered HTML, no key, no captcha on this page. `worker/fmcsa.js` strips it to text lines and reads it by
+  label (`parseSaferSnapshot`), then merges the result over the census row.
+- Adds: entity type, authoritative USDOT status, out-of-service date, operating-authority list, MC number,
+  driver count, and 24 months of roadside inspections and reportable crashes with out-of-service counts.
+- If a USDOT number is not in the census file yet but is in SAFER (a very new registration), the SAFER record is
+  used on its own with `source: "safer"`.
+- The FMCSA Licensing & Insurance page (`li-public.fmcsa.dot.gov`) sits behind a challenge question, and the
+  `n46a-mfgy` Socrata view refuses tabular access, so insurance, UCR and BOC-3 remain the unverified set.
+- Because insurance, UCR and BOC-3 are missing, a live report is capped at 79 (*Needs attention*) rather than
+  ever showing *Ready*.
 
 ### 1. QCMobile API (optional enrichment)
 
@@ -87,7 +114,8 @@ Tried first, and only when `FMCSA_WEBKEY` is set. The public feed above is the f
 - Requests are made server-side only; the key never reaches the browser.
 
 Fields QCMobile does **not** provide, and which therefore stay null on a live lookup: insurance expiry, UCR
-year, IRP year, authority grant date, random pool coverage.
+year, IRP year, authority grant date, random pool coverage. When it answers, SAFER still supplies the crash and
+inspection counts, so both tiers are merged before the report is built.
 
 ### 2. Open data (bulk)
 
