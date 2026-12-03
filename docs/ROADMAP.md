@@ -5,18 +5,19 @@ and no support rota.
 
 ## Now — the working prototype
 
-- [x] Twenty cited compliance checks (registration, insurance, safety windows, driver files, CSA)
+- [x] Twenty-two cited compliance checks (registration, insurance, safety windows, crash record, driver files, CSA)
 - [x] 0–100 readiness score with a Ready / Needs attention / Action needed grade
 - [x] Severity-ranked gap list and 12-month calendar
 - [x] Driver file tracker (CDL, medical card, MVR, Clearinghouse)
 - [x] CSA BASIC review against the 65 intervention threshold
 - [x] Printable one-page snapshot
-- [x] D1 persistence with a memory fallback, three sample carriers
+- [x] D1 persistence with a memory fallback; every lookup saved, no demo carriers
 - [x] About page and in-product overview
 - [x] About us page with the co-founder profile
 - [x] Product documentation under `docs/`
 - [x] Repository published at github.com/hossam8200/rigdue
 - [x] Live USDOT lookup, keyless, from the FMCSA public census feed
+- [x] SAFER snapshot enrichment: out-of-service orders, operating authority, 24-month inspections and crashes
 - [ ] QCMobile adapter (optional enrichment, needs a WebKey that FMCSA support must unblock)
 
 ## Next — make it a product someone can pay for
@@ -26,10 +27,9 @@ and no support rota.
 2. **Email reminders.** A daily cron evaluates every saved carrier and sends at 90 / 30 / 7 days before each
    obligation, plus a Monday digest. This is the feature that prevents a lapse, and the reason a carrier keeps
    paying.
-3. **Self-serve entry instead of FMCSA lookup.** Most small carriers cannot get their insurance or UCR facts
-   from any API — the insurer and the state know, the carrier knows, FMCSA does not publish it. A short form
-   ("when does your insurance renew? when did you last file the MCS-150?") beats waiting on a data source that
-   does not exist.
+3. **Self-serve entry for the unverified three.** Insurance expiry, UCR year and BOC-3 are not in any public
+   FMCSA feed (the L&I site is captcha-gated). A short per-carrier form turns those from "unverified" into real
+   dates, and is what lets a complete record finally reach *Ready*.
 4. **Pricing page and checkout.** A single seat per carrier, monthly, cancel anytime. Sold by the report, not
    by a call.
 
@@ -42,7 +42,7 @@ and no support rota.
 - **Multi-carrier dashboard** for the bookkeepers, permit services and consultants who already manage several
   small fleets — the natural second customer, and the one who brings carriers with them.
 - **FMCSA open-data sync.** Nightly refresh of census, authority and SMS rows so live carriers get real CSA
-  data instead of an empty tab.
+  percentiles instead of an empty tab.
 - **Spanish interface.** A meaningful share of owner-operators, and cheap to add once the copy is stable.
 
 ## Out of scope, permanently

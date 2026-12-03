@@ -10,7 +10,7 @@ repository are exactly the files that are deployed.
 GET /                        -> env.ASSETS (public/index.html)
 GET /api/health              -> store probe
 GET /api/carriers            -> store.listCarriers()
-GET /api/report/3125847      -> store.getCarrier() -> FMCSA adapter if missing -> buildReport()
+GET /api/report/264184       -> store.getCarrier() -> FMCSA adapter + save if missing -> buildReport()
 anything else (404, GET)     -> index.html (single page, hash routing)
 ```
 
@@ -23,10 +23,9 @@ return `{ error: "Unexpected server error" }` with status 500 rather than leakin
 | Module | Responsibility | I/O |
 | --- | --- | --- |
 | `worker/index.js` | routing, JSON envelopes, asset fallback | yes |
-| `worker/rules.js` | the twenty checks, scoring, calendar, CSA rows | **none — pure** |
-| `worker/store.js` | D1 and in-memory stores, schema, seed, date materialisation | D1 |
-| `worker/seed.js` | three sample carriers as day offsets | none |
-| `worker/fmcsa.js` | QCMobile lookup and field mapping, dormant without a key | HTTP |
+| `worker/rules.js` | the twenty-two checks, scoring, calendar, CSA rows | **none — pure** |
+| `worker/store.js` | D1 and in-memory stores, schema migrations, carrier upsert, date materialisation | D1 |
+| `worker/fmcsa.js` | live lookup: census feed + SAFER snapshot (keyless), QCMobile when a WebKey is set | HTTP |
 
 `rules.js` is deliberately pure: `buildReport(record, now = new Date())` takes a carrier record, its drivers
 and its BASIC rows, and returns the report object. That makes the domain logic testable without a database, a
@@ -39,7 +38,7 @@ One carrier record per USDOT number, with three related collections:
 - **carrier** — identity (`dot`, `legal_name`, `dba_name`, `state`), authority (`authority_status`,
   `authority_granted`, `boc3_on_file`, `authority_types`), registration (`mcs150_date`, `ucr_year`,
   `irp_year`), insurance (`insurance_expiry`, `insurance_carrier`), fleet size (`power_units`), safety
-  (`safety_rating`) and drug-program coverage (`random_pool_pct`).
+  (`safety_rating`, `out_of_service_date`, `safety_json`) and drug-program coverage (`random_pool_pct`).
 - **drivers** — `name`, `cdl_expiry`, `med_card_expiry`, `mvr_date`, `clearinghouse_query_date`. Dates only.
 - **basics** — one row per CSA BASIC: `basic_key`, `percentile` (nullable), `violations`, `inspections`.
 
@@ -54,31 +53,35 @@ The schema is in [DATA.md](DATA.md).
 - `calendar` — the dated subset within 365 days, ascending;
 - `drivers` — one summary row per driver with days remaining on each document;
 - `basics` — all seven BASICs with their percentile and threshold flag;
-- `carrier` — a trimmed carrier block for the header.
+- `safety` — the SAFER 24-month inspection and crash counts, rendered above the BASICs;
+- `carrier` — a trimmed carrier block for the header;
+- `unverified` — the fields no public FMCSA source publishes.
 
 Scoring is a penalty model: `critical = 16`, `warning = 7`, `info = 2`, subtracted from 100 and floored at 4
 (so a badly non-compliant carrier still shows a number rather than a broken-looking zero). Grades: ≥85 Ready,
-≥60 Needs attention, otherwise Action needed.
+≥60 Needs attention, otherwise Action needed. Any record that still has unverified fields is capped at 79, so
+a carrier is never called *Ready* on partial evidence.
 
 ## Dates as day offsets
 
-The seed stores `insurance_expiry: 18`, not `2026-12-20`. `store.js` turns an offset into an ISO date at read
-time (`materialize`), and accepts either form so rows written by an older seed still work.
+A stored numeric date is a **day offset** from today; `store.js` turns it into an ISO date at read time
+(`materialize`) and passes ISO strings through unchanged. Live lookups write ISO dates, so the offset form now
+exists only as tolerance for rows written by the old demo seed.
 
-This exists because of a real defect: when the dataset was stored as absolute dates computed at module load,
-a runtime with a frozen clock produced 1970-01-01 rows and a registration year of 1970, which poisoned the
-scoring. The seed is now computed per call (`seedData()` runs on demand, never at module init), and
-`ensureSchema()` validates a probe row (`insurance_expiry` must be an offset, `ucr_year >= 2000`) and rebuilds
-the dataset when it is not.
+This exists because of a real defect: when the dataset was stored as absolute dates computed at module load, a
+runtime with a frozen clock produced 1970-01-01 rows and a registration year of 1970, which poisoned the
+scoring. `ensureSchema()` no longer seeds or rebuilds anything — it creates tables, adds the post-release
+columns, and deletes any leftover demo rows (`source IS NULL`) once.
 
 ## Stores
 
 `getStore(env)` returns a D1-backed store when `env.DB` exists, and falls back to an in-memory store if D1
 throws. D1 layout: `carriers` (PK `dot`), `drivers` (FK `dot`), `basics` (PK `dot, basic_key`), created with
-`CREATE TABLE IF NOT EXISTS` on first request.
+`CREATE TABLE IF NOT EXISTS` on first request. A lookup is upserted into `carriers` on `dot`, so the carrier
+list is exactly the set of carriers anyone has checked.
 
 The memory store is not a test double bolted on: it is the default local experience and the safety net in
-production if the binding is missing — the app degrades to a read-only demo instead of returning 500s.
+production if the binding is missing.
 
 ## Front end
 
@@ -101,7 +104,9 @@ manifest. `spa: false`, and the Worker itself falls back to `index.html` for unk
 
 ## Known limits
 
-- No authentication, no accounts: the record set is the sample fleet plus any USDOT resolved live.
+- No authentication, no accounts: the record set is every USDOT number that has been looked up, saved globally.
 - Reports are computed per request; there is no nightly job and no notification channel yet.
-- `authority_granted` is null for live FMCSA lookups, so new-entrant timing is unknown for those carriers.
-- The QCMobile adapter fills only what QCMobile exposes; insurance and UCR still need carrier input.
+- `authority_granted` is null for live FMCSA lookups, so new-entrant timing is unknown for those carriers; FMCSA
+  does not publish the grant date in the census file or the SAFER snapshot.
+- Insurance, UCR and BOC-3 are in no public feed (the L&I page is captcha-gated), so they need carrier input and
+  a record missing them is capped at 79.

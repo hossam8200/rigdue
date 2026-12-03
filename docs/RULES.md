@@ -25,8 +25,10 @@ Severity meanings:
 
 | # | Check | Fires when | Severity | Due date | Source |
 | --- | --- | --- | --- | --- | --- |
-| 7 | New-entrant safety audit | authority granted, and the audit window has not closed more than a year ago | warning once the 18-month window is open, else upcoming | authority granted + 18 months | 49 CFR 385.308 |
-| 8–14 | Seven CSA BASICs | percentile ≥ 65 | critical at ≥ 80, warning from 65 | — | FMCSA Safety Measurement System |
+| 7 | Out-of-service order | `out_of_service_date` is set on the SAFER snapshot | critical | — | FMCSA SAFER snapshot |
+| 8 | Crash record, 24 months | fatal or injury crashes in the SAFER window | critical if fatal, warning for injury | — | FMCSA SAFER snapshot (24 months) |
+| 9 | New-entrant safety audit | authority granted, and the audit window has not closed more than a year ago | warning once the 18-month window is open, else upcoming | authority granted + 18 months | 49 CFR 385.308 |
+| 10–16 | Seven CSA BASICs | percentile ≥ 65 | critical at ≥ 80, warning from 65 | — | FMCSA Safety Measurement System |
 
 The seven BASICs are Unsafe Driving, Hours-of-Service Compliance, Driver Fitness, Controlled Substances /
 Alcohol, Vehicle Maintenance, Hazardous Materials Compliance and the Crash Indicator. Each row carries a short
@@ -36,12 +38,18 @@ Alcohol, Vehicle Maintenance, Hazardous Materials Compliance and the Crash Indic
 
 | # | Check | Fires when | Severity | Due date | Source |
 | --- | --- | --- | --- | --- | --- |
-| 15 | DOT medical certificate | expiry within 45 days, or expired | critical if expired, warning within 30 days | `med_card_expiry` | 49 CFR 391.45 |
-| 16 | CDL | expiry within 60 days, or expired | critical if expired, warning within 30 days | `cdl_expiry` | 49 CFR 383.23 |
-| 17 | Annual MVR review | last pull more than 365 days ago | warning | last pull + 365 days | 49 CFR 391.25 |
-| 18 | Clearinghouse annual query | last query more than 365 days ago | warning | last query + 365 days | 49 CFR Part 382 Subpart G |
-| 19 | Random testing coverage | recorded pool coverage below 50% | warning | — | 49 CFR 382.305 |
-| 20 | No driver files tracked | the carrier has no drivers on file | upcoming | — | 49 CFR Part 391 |
+| 17 | DOT medical certificate | expiry within 45 days, or expired | critical if expired, warning within 30 days | `med_card_expiry` | 49 CFR 391.45 |
+| 18 | CDL | expiry within 60 days, or expired | critical if expired, warning within 30 days | `cdl_expiry` | 49 CFR 383.23 |
+| 19 | Annual MVR review | last pull more than 365 days ago | warning | last pull + 365 days | 49 CFR 391.25 |
+| 20 | Clearinghouse annual query | last query more than 365 days ago | warning | last query + 365 days | 49 CFR Part 382 Subpart G |
+| 21 | Random testing coverage | recorded pool coverage below 50% | warning | — | 49 CFR 382.305 |
+| 22 | No driver files tracked | the carrier has no drivers on file | upcoming | — | 49 CFR Part 391 |
+
+## Data notice, not a check
+
+When a lookup leaves fields that no public FMCSA source publishes — insurance filing and expiry, UCR year,
+BOC-3, authority grant date, CSA percentiles, driver qualification dates — the report adds one warning item
+that lists exactly what to confirm. It is not counted among the twenty-two checks.
 
 ## Why each item carries three fields
 
@@ -56,6 +64,7 @@ Alcohol, Vehicle Maintenance, Hazardous Materials Compliance and the Crash Indic
 ```
 penalty = 16 × critical + 7 × warning + 2 × upcoming
 score   = clamp(100 − penalty, 4, 100)
+score   = min(score, 79) while any field is unverified
 ```
 
 | Score | Grade | Label |
@@ -65,12 +74,13 @@ score   = clamp(100 − penalty, 4, 100)
 | 4–59 | `action` | Action needed |
 
 The floor of 4 is intentional: a fleet with a dead authority and five expired medical cards should read as
-"4, action needed", not as a zero that looks like a rendering bug.
+"4, action needed", not as a zero that looks like a rendering bug. The 79 ceiling exists for the same reason in
+reverse: a record missing insurance and BOC-3 evidence must not read as *Ready*.
 
 ## Adding a rule
 
 1. Add the `push({...})` block in `buildReport`, with `key`, `area`, `title`, `detail`, `why`, `severity`,
    `source`, `action`, and `dueDate` when the item is dated.
 2. If it needs new carrier or driver fields, add them to the schema and `CARRIER_COLUMNS` in `store.js`, to the
-   seed in `seed.js`, and to the `carrier` mapping in `buildReport` if the interface shows it.
+   lookup mapping in `fmcsa.js`, and to the `carrier` mapping in `buildReport` if the interface shows it.
 3. Update this file.
