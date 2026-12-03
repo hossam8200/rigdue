@@ -105,7 +105,7 @@ export function buildReport({ carrier, drivers = [], basics = [] }, now = new Da
     });
   }
 
-  if (!carrier.boc3_on_file) {
+  if (carrier.boc3_on_file === 0) {
     push({
       key: 'boc3',
       area: 'Authority',
@@ -164,7 +164,7 @@ export function buildReport({ carrier, drivers = [], basics = [] }, now = new Da
   }
 
   // 4. UCR -----------------------------------------------------------------
-  if (!carrier.ucr_year || carrier.ucr_year < year) {
+  if (carrier.ucr_year != null && carrier.ucr_year < year) {
     push({
       key: 'ucr',
       area: 'Registration',
@@ -178,7 +178,7 @@ export function buildReport({ carrier, drivers = [], basics = [] }, now = new Da
     });
   }
 
-  if (carrier.irp_year && carrier.irp_year < year) {
+  if (carrier.irp_year != null && carrier.irp_year < year) {
     push({
       key: 'irp',
       area: 'Registration',
@@ -189,6 +189,20 @@ export function buildReport({ carrier, drivers = [], basics = [] }, now = new Da
       dueDate: year + '-01-31',
       source: 'International Registration Plan',
       action: 'Renew through your base state before the cab card expires.',
+    });
+  }
+
+  // Items the public feed could not verify, stated rather than guessed.
+  if (Array.isArray(carrier.partial) && carrier.partial.length) {
+    push({
+      key: 'unverified',
+      area: 'Data',
+      title: 'Some items could not be checked automatically',
+      detail: 'The FMCSA public feed has no ' + carrier.partial.join(', ') + '.',
+      why: 'A score built on guesses is worse than a short list of what to confirm, so these are left out rather than assumed.',
+      severity: 'warning',
+      source: 'FMCSA public data',
+      action: 'Enter these from the carrier\u2019s own files, or confirm them on the FMCSA Licensing & Insurance site.',
     });
   }
 
@@ -331,7 +345,11 @@ export function buildReport({ carrier, drivers = [], basics = [] }, now = new Da
 
   const penalty = items.reduce((sum, i) => sum + (SEVERITY_WEIGHT[i.severity] || 0), 0);
   // Floor at 4 so a badly out-of-compliance carrier still shows a number rather than a broken-looking zero.
-  const score = Math.max(4, Math.min(100, 100 - penalty));
+  const raw = Math.max(4, Math.min(100, 100 - penalty));
+  // Live public-feed records are missing insurance, UCR and CSA detail, so they cannot be
+  // called "Ready" on the strength of the fields that happen to be published.
+  const unverified = Array.isArray(carrier.partial) ? carrier.partial.slice() : [];
+  const score = unverified.length ? Math.min(raw, 79) : raw;
   const grade = score >= 85 ? 'ready' : score >= 60 ? 'watch' : 'action';
   const gradeLabel = score >= 85 ? 'Ready' : score >= 60 ? 'Needs attention' : 'Action needed';
 
@@ -359,6 +377,7 @@ export function buildReport({ carrier, drivers = [], basics = [] }, now = new Da
     calendar: calendar.map((i) => ({ key: i.key, title: i.title, area: i.area, severity: i.severity, dueDate: i.dueDate, daysLeft: i.daysLeft })),
     drivers: driverRows,
     basics: basicRows,
+    unverified,
     carrier: {
       dot: carrier.dot,
       legalName: carrier.legal_name,
