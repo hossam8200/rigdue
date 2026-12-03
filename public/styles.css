@@ -134,6 +134,12 @@ p {
   white-space: nowrap;
 }
 
+.sample-badge.is-live {
+  color: var(--green);
+  background: #eaf4ec;
+  border-color: #c2dfca;
+}
+
 /* ---------- layout ---------- */
 main {
   max-width: 980px;
