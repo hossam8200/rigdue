@@ -16,7 +16,8 @@ concrete next step.
 | | |
 | --- | --- |
 | Stage | Working prototype, deployed |
-| Production | https://truckfile-89m0sp.freebuff.site |
+| Live (own Cloudflare account) | https://rigdue.hossam-8200.workers.dev |
+| Freebuff Sites (original build) | https://truckfile-89m0sp.freebuff.site |
 | Preview | https://truckfile-89m0sp-preview.freebuff.site |
 | Runtime | Cloudflare Workers (ES modules) + D1 + static assets |
 | Live FMCSA data | On by default, keyless: DOT open-data census feed + the SAFER company snapshot (`FMCSA_WEBKEY` optional enrichment) |
@@ -73,9 +74,6 @@ Bindings:
 - **`FMCSA_WEBKEY`** — optional secret, not required. Unknown USDOT numbers are resolved live from the FMCSA
   public census feed; when this secret is set, the QCMobile API is tried first and the public feed is the fallback.
 
-To deploy the same Worker to an account you own, use `wrangler.jsonc` and see
-[docs/CLOUDFLARE.md](docs/CLOUDFLARE.md).
-
 ## Repository layout
 
 ```
@@ -83,11 +81,9 @@ worker/index.js     router: /api/*, otherwise pass through to static assets
 worker/rules.js     the domain core — the twenty-two checks, scoring, calendar (pure, no I/O)
 worker/store.js     D1 + in-memory stores, schema and migrations, carrier upsert, date materialisation
 worker/fmcsa.js     live lookup: public census feed + SAFER snapshot, QCMobile when a WebKey is set
-worker/schema.sql   D1 tables for a fresh database
 public/             index.html, styles.css, app.js — the interface, no framework, no build
 scripts/dev.mjs     dependency-free local server
-wrangler.jsonc      Worker + assets + D1 config for your own Cloudflare account
-deploy.json         Freebuff Sites manifest
+deploy.json         Workers manifest
 ```
 
 More detail:
