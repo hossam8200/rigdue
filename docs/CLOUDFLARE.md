@@ -1,7 +1,15 @@
 # Deploying Rigdue to your own Cloudflare account
 
-Rigdue currently runs on Freebuff Sites (`truckfile-89m0sp.freebuff.site`), which is Cloudflare
-infrastructure under Freebuff's account. This is the runbook for moving it to an account you own.
+Rigdue runs on Cloudflare Workers, in the owner's own account. It was built on Freebuff Sites
+(`truckfile-89m0sp.freebuff.site`, Cloudflare infrastructure under Freebuff's account) and migrated here;
+this file is both the record of that migration and the runbook for repeating it.
+
+| | |
+| --- | --- |
+| Live URL | https://rigdue.hossam-8200.workers.dev |
+| Account ID | `e6a8cd520f751f09b304c5b3d6a85fe3` |
+| D1 database | `rigdue` — `64140f65-549d-4bd4-baf7-3b06f8ef615c` (region WNAM) |
+| Deployed | 2026-12-03, verified: health `d1`/`safer`, `/api/report/264184` (score 75, 24,154 inspections, 701 crashes), `/api/report/3874928` (79), `/api/carriers`, page + assets |
 
 Everything is already in the repository: `wrangler.jsonc` (Worker + assets + D1 binding), `worker/schema.sql`
 (the D1 tables) and the Worker itself, unchanged. The configuration has been run through `wrangler dev` in
@@ -24,7 +32,7 @@ Token permissions, all on that one account:
 
 No zone/DNS permission is needed unless you later attach a custom domain.
 
-## Steps (the agent runs these once the secrets exist)
+## Steps (run once per account; already done for the current one)
 
 1. `npx wrangler@4 whoami` — confirm the token and account.
 2. `npx wrangler@4 d1 create rigdue` — creates the D1 database and prints its `database_id`.
@@ -33,7 +41,7 @@ No zone/DNS permission is needed unless you later attach a custom domain.
    Worker creates them on its first request anyway.
 5. `npx wrangler@4 deploy` — uploads the four worker modules, `public/` as static assets, and attaches `DB`.
 6. Verify on the deployed URL: `/api/health` says `store: "d1"`, a real lookup (`/api/report/264184`) returns
-   the SAFER fields, `/api/carriers` lists it afterwards, `/` and `/styles.css` return 200.
+   the SAFER fields, `/api/carriers` lists it afterwards, `/` and `/assets` return 200.
 
 ## URL
 
@@ -43,15 +51,17 @@ With no zone in the account, the Worker is published on the account's `workers.d
 https://rigdue.<your-subdomain>.workers.dev
 ```
 
+The current deployment uses the subdomain `hossam-8200`: https://rigdue.hossam-8200.workers.dev
+
 If the account has never used Workers, register the subdomain once in the dashboard (Workers & Pages →
 your subdomain). A custom domain needs a zone in the same account first; then it is attached with
 `npx wrangler@4 deploy` plus a Workers custom-domain route, or from the dashboard.
 
 ## Carriers in the new database
 
-The new D1 starts empty. Every carrier is rebuilt by looking it up once — `/api/report/<dot>` fetches it from
-FMCSA and saves it — so the two carriers checked so far (`264184`, `3874928`) are repopulated with two requests
-after deploy. Driver files and CSA BASIC percentiles were never stored for them, because FMCSA publishes
+A fresh D1 starts empty. Every carrier is rebuilt by looking it up once — `/api/report/<dot>` fetches it from
+FMCSA and saves it — so the two carriers checked so far (`264184`, `3874928`) were repopulated with two requests
+after deploy and are already in this database. Driver files and CSA BASIC percentiles were never stored for them, because FMCSA publishes
 neither.
 
 ## Going back
