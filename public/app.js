@@ -50,17 +50,19 @@ function renderReport(report) {
 
   const badge = $('#data-badge');
   if (badge) {
-    const live = report.dataSource && report.dataSource !== 'sample';
-    badge.textContent = live ? 'Live FMCSA data' : 'Sample data';
-    badge.classList.toggle('is-live', Boolean(live));
+    badge.textContent = 'Live FMCSA data';
+    badge.classList.add('is-live');
+    badge.title = report.checkedAt ? 'Checked ' + new Date(report.checkedAt).toLocaleString('en-US') : '';
   }
 
   $('#ring').innerHTML = renderRing(report.score);
   $('#carrier-name').textContent = c.dbaName || c.legalName;
   $('#carrier-meta').textContent = [
     'USDOT ' + c.dot,
+    c.mcNumber || null,
     c.state || null,
     c.powerUnits ? c.powerUnits + ' power units' : null,
+    c.drivers ? c.drivers + ' drivers' : null,
     'authority: ' + c.authorityStatus.replace(/_/g, ' '),
   ]
     .filter(Boolean)
@@ -190,6 +192,28 @@ function renderDrivers(report) {
     <p class="muted" style="font-size:13px">Dates only. Rigdue does not store licence numbers or test results.</p>`;
 }
 
+function renderSafetyStrip(report) {
+  const s = report.safety;
+  if (!s) return '';
+  const windowEnd = s.windowEnd ? fmtDate(s.windowEnd) : null;
+  const cells = [
+    [s.inspectionsTotal === null || s.inspectionsTotal === undefined ? '—' : s.inspectionsTotal, 'Roadside inspections'],
+    [s.vehicleOos === null || s.vehicleOos === undefined ? '—' : s.vehicleOos, 'Vehicle out of service'],
+    [s.driverOos === null || s.driverOos === undefined ? '—' : s.driverOos, 'Driver out of service'],
+    [s.crashesTotal === null || s.crashesTotal === undefined ? '—' : s.crashesTotal, 'Reportable crashes'],
+    [s.crashesFatal === null || s.crashesFatal === undefined ? '—' : s.crashesFatal, 'Fatal crashes'],
+  ];
+  return `
+    <div class="safety-block">
+      <p class="eyebrow">Safety record from FMCSA${windowEnd ? ' · 24 months to ' + windowEnd : ''}</p>
+      <div class="safety-strip">
+        ${cells
+          .map(([value, label]) => `<div class="safety-cell"><div class="safety-n">${esc(value)}</div><div class="safety-l">${esc(label)}</div></div>`)
+          .join('')}
+      </div>
+    </div>`;
+}
+
 function renderCsa(report) {
   const rows = report.basics
     .map((b) => {
@@ -210,7 +234,10 @@ function renderCsa(report) {
     })
     .join('');
 
-  $('#panel-csa').innerHTML = rows + '<p class="muted" style="font-size:12px">The mark at 65 is the FMCSA intervention threshold.</p>';
+  $('#panel-csa').innerHTML =
+    renderSafetyStrip(report) +
+    rows +
+    '<p class="muted" style="font-size:12px">The mark at 65 is the FMCSA intervention threshold. BASIC percentiles need the SMS data, which FMCSA does not publish for anonymous queries; the counts above come from the SAFER snapshot.</p>';
 }
 
 async function loadReport(dot) {
@@ -254,7 +281,7 @@ async function loadChips() {
         return `<button class="chip" type="button" data-dot="${esc(c.dot)}"><span class="chip-dot" style="background:${dot}"></span>${esc(c.legalName)} · ${esc(c.dot)}</button>`;
       })
       .join('');
-    $('#chips').innerHTML = html ? '<span class="chips-label">Try a sample carrier:</span>' + html : '';
+    $('#chips').innerHTML = html ? '<span class="chips-label">Carriers you have checked:</span>' + html : '';
     $('#chips')
       .querySelectorAll('.chip')
       .forEach((chip) => chip.addEventListener('click', () => {
