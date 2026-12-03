@@ -63,9 +63,21 @@ Add a sample carrier by appending to `seedData()`; the sample chips in the inter
 
 ## Live FMCSA data
 
-Two routes, neither of which is enabled by default.
+### 0. Public census feed (default, no credentials)
 
-### 1. QCMobile API (per-carrier lookup)
+- `worker/fmcsa.js` calls the Company Census File on the DOT open-data portal:
+  `GET https://data.transportation.gov/resource/az4n-8mr2.json?$limit=1&dot_number={dot}`
+- No key, no account, no Login.gov. It answers for any carrier registered with FMCSA.
+- Fields used: legal name, physical state, `status_code` and `docket1_status_code` (authority status), `docket1prefix`,
+  `power_units`, `mcs150_date`, `safety_rating`.
+- Fields it does **not** carry are returned as `partial` and surfaced in the report as one "could not be checked
+  automatically" item: insurance filing and expiry, UCR year, BOC-3, authority grant date, CSA percentiles and
+  driver qualification dates.
+- Because a record is incomplete, a live report is capped at 79 (*Needs attention*) rather than ever showing *Ready*.
+
+### 1. QCMobile API (optional enrichment)
+
+Tried first, and only when `FMCSA_WEBKEY` is set. The public feed above is the fallback.
 
 - Free, but requires a developer account created with Login.gov: <https://mobile.fmcsa.dot.gov/QCDevsite/>
 - Generate a **WebKey**, then set it as the Worker secret `FMCSA_WEBKEY`.
