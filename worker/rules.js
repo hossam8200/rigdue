@@ -118,6 +118,20 @@ export function buildReport({ carrier, drivers = [], basics = [] }, now = new Da
     });
   }
 
+  // Real out-of-service order, straight from the SAFER snapshot.
+  if (carrier.out_of_service_date) {
+    push({
+      key: 'oos_order',
+      area: 'Authority',
+      title: 'Carrier is under an out-of-service order',
+      detail: 'SAFER shows an out-of-service date of ' + carrier.out_of_service_date + '.',
+      why: 'An out-of-service order stops dispatch immediately, and operating under one is a federal violation.',
+      severity: 'critical',
+      source: 'FMCSA SAFER snapshot',
+      action: 'Find the order (safety, insurance or drug-and-alcohol), clear the condition behind it, and get the rescission in writing before moving a loaded vehicle.',
+    });
+  }
+
   // 2. Insurance -----------------------------------------------------------
   if (carrier.insurance_expiry) {
     const d = dayDiff(carrier.insurance_expiry, todayUTC);
@@ -319,7 +333,33 @@ export function buildReport({ carrier, drivers = [], basics = [] }, now = new Da
     });
   }
 
-  // 7. CSA BASICs ----------------------------------------------------------
+  // 7. Crash record, 24 months, from the SAFER snapshot ---------------------
+  const safety = carrier.safety || null;
+  if (safety && (safety.crashesFatal || safety.crashesInjury)) {
+    const fatal = safety.crashesFatal || 0;
+    const injury = safety.crashesInjury || 0;
+    const window = safety.windowEnd ? ' in the 24 months to ' + safety.windowEnd : ' in the last 24 months';
+    push({
+      key: 'crash_record',
+      area: 'Safety',
+      title:
+        (fatal ? fatal + ' fatal ' : '') +
+        (fatal && injury ? 'and ' : '') +
+        (injury ? injury + ' injury ' : '') +
+        (fatal + injury === 1 ? 'crash' : 'crashes') +
+        window,
+      detail:
+        'FMCSA crash file: ' +
+        [fatal + ' fatal', injury + ' injury', (safety.crashesTow || 0) + ' tow-away'].join(', ') +
+        (safety.crashesTotal ? ' (' + safety.crashesTotal + ' reportable in total).' : '.'),
+      why: 'Crashes drive the Crash Indicator BASIC, broker vetting and the insurance renewal price.',
+      severity: fatal ? 'critical' : 'warning',
+      source: 'FMCSA SAFER snapshot (24 months)',
+      action: 'Challenge any crash that is not reportable through DataQs, and document the preventability review for each one.',
+    });
+  }
+
+  // 8. CSA BASICs ----------------------------------------------------------
   const basicRows = BASICS.map((b) => {
     const row = basics.find((x) => x.basic_key === b.key) || {};
     const percentile = row.percentile === null || row.percentile === undefined ? null : Number(row.percentile);
@@ -346,8 +386,8 @@ export function buildReport({ carrier, drivers = [], basics = [] }, now = new Da
   const penalty = items.reduce((sum, i) => sum + (SEVERITY_WEIGHT[i.severity] || 0), 0);
   // Floor at 4 so a badly out-of-compliance carrier still shows a number rather than a broken-looking zero.
   const raw = Math.max(4, Math.min(100, 100 - penalty));
-  // Live public-feed records are missing insurance, UCR and CSA detail, so they cannot be
-  // called "Ready" on the strength of the fields that happen to be published.
+  // Live records are missing insurance, UCR and CSA detail, so they cannot be called
+  // "Ready" on the strength of the fields that happen to be published.
   const unverified = Array.isArray(carrier.partial) ? carrier.partial.slice() : [];
   const score = unverified.length ? Math.min(raw, 79) : raw;
   const grade = score >= 85 ? 'ready' : score >= 60 ? 'watch' : 'action';
@@ -378,13 +418,19 @@ export function buildReport({ carrier, drivers = [], basics = [] }, now = new Da
     drivers: driverRows,
     basics: basicRows,
     unverified,
+    safety,
     carrier: {
       dot: carrier.dot,
       legalName: carrier.legal_name,
       dbaName: carrier.dba_name,
       state: carrier.state,
       authorityStatus: carrier.authority_status,
+      authorityTypes: carrier.authority_types,
       powerUnits: carrier.power_units,
+      drivers: safety ? safety.driverCount || null : null,
+      entityType: carrier.entity_type || null,
+      mcNumber: carrier.mc_number || null,
+      outOfServiceDate: carrier.out_of_service_date || null,
       safetyRating: carrier.safety_rating,
       insuranceCarrier: carrier.insurance_carrier,
       insuranceExpiry: carrier.insurance_expiry,
