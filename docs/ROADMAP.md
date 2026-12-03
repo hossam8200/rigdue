@@ -16,7 +16,8 @@ and no support rota.
 - [x] About us page with the co-founder profile
 - [x] Product documentation under `docs/`
 - [x] Repository published at github.com/hossam8200/rigdue
-- [ ] Turn on the QCMobile adapter with a real WebKey
+- [x] Live USDOT lookup, keyless, from the FMCSA public census feed
+- [ ] QCMobile adapter (optional enrichment, needs a WebKey that FMCSA support must unblock)
 
 ## Next — make it a product someone can pay for
 

@@ -19,7 +19,7 @@ concrete next step.
 | Production | https://truckfile-89m0sp.freebuff.site |
 | Preview | https://truckfile-89m0sp-preview.freebuff.site |
 | Runtime | Cloudflare Workers (ES modules) + D1 + static assets |
-| Live FMCSA data | Off by default; switches on with an `FMCSA_WEBKEY` secret |
+| Live FMCSA data | On by default, keyless, via the DOT open-data census feed; `FMCSA_WEBKEY` is optional enrichment |
 
 The deployed hostname still carries the project's first working title, *truckfile*. The product name is
 **Rigdue**.
@@ -69,8 +69,8 @@ Bindings:
 
 - **`DB`** — D1 database. Optional. Tables are created and the sample fleet seeded on the first request; if D1
   is unavailable or holds data from a bad clock, the app rebuilds it and falls back to memory on failure.
-- **`FMCSA_WEBKEY`** — optional secret. When set, unknown USDOT numbers are resolved live through the FMCSA
-  QCMobile API instead of returning 404.
+- **`FMCSA_WEBKEY`** — optional secret, not required. Unknown USDOT numbers are resolved live from the FMCSA
+  public census feed; when this secret is set, the QCMobile API is tried first and the public feed is the fallback.
 
 ## Repository layout
 
@@ -79,7 +79,7 @@ worker/index.js     router: /api/*, otherwise pass through to static assets
 worker/rules.js     the domain core — the twenty checks, scoring, calendar (pure, no I/O)
 worker/store.js     D1 + in-memory stores, schema, seeding, day-offset materialisation
 worker/seed.js      sample fleet as day offsets from "today"
-worker/fmcsa.js     dormant QCMobile adapter
+worker/fmcsa.js     live lookup: public census feed first, QCMobile when a WebKey is set
 public/             index.html, styles.css, app.js — the interface, no framework, no build
 scripts/dev.mjs     dependency-free local server
 deploy.json         Workers manifest
@@ -96,8 +96,12 @@ More detail:
 ## Data
 
 `worker/seed.js` holds three carriers shaped like public FMCSA records. Dates are stored as **day offsets**
-from "today" and materialised at read time, so a demo seeded months ago is still coherent. No live FMCSA data
-is fetched unless `FMCSA_WEBKEY` is set.
+from "today" and materialised at read time, so a demo seeded months ago is still coherent.
+
+Any other USDOT number is resolved live from the FMCSA Company Census File on
+<https://data.transportation.gov> — no key, no account. That feed carries identity, authority status, fleet
+size, driver count, MCS-150 date and safety rating, but not insurance filings, UCR, BOC-3 or CSA percentiles,
+so a live record reports those as unverified and is never graded *Ready* on incomplete evidence.
 
 ## Scope and disclaimers
 
