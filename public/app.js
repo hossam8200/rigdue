@@ -48,6 +48,13 @@ function renderReport(report) {
   state.report = report;
   const c = report.carrier;
 
+  const badge = $('#data-badge');
+  if (badge) {
+    const live = report.dataSource && report.dataSource !== 'sample';
+    badge.textContent = live ? 'Live FMCSA data' : 'Sample data';
+    badge.classList.toggle('is-live', Boolean(live));
+  }
+
   $('#ring').innerHTML = renderRing(report.score);
   $('#carrier-name').textContent = c.dbaName || c.legalName;
   $('#carrier-meta').textContent = [
