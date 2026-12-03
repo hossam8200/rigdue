@@ -1,23 +1,31 @@
-// Live FMCSA adapter, in two tiers.
+// Live FMCSA adapter, in three tiers.
 //
 // 1. Public data (always on, no credentials). FMCSA publishes the Company Census File
 //    on the DOT open-data portal; the Socrata endpoint below answers by USDOT number
 //    with no key and no account. Docs: https://dev.socrata.com/foundry/data.transportation.gov/az4n-8mr2
 //
-// 2. QCMobile (optional). If an FMCSA_WEBKEY secret is set on the deployment, the
+// 2. SAFER company snapshot (always on, no credentials). The public snapshot page is the
+//    same record FMCSA shows the public: USDOT status, out-of-service date, entity type,
+//    operating authority, MC number, power units, drivers, 24 months of roadside
+//    inspections with out-of-service counts, and 24 months of reportable crashes.
+//    https://safer.fmcsa.dot.gov/query.asp?searchtype=ANY&query_type=queryCarrierSnapshot&query_param=USDOT&query_string=<dot>
+//
+// 3. QCMobile (optional). If an FMCSA_WEBKEY secret is set on the deployment, the
 //    developer API is tried first because it also returns docket detail. Requires a
 //    Login.gov developer account: https://mobile.fmcsa.dot.gov/QCDevsite/docs/qcApi
 //
-// Neither tier exposes insurance filings or CSA BASIC percentiles, so records from
-// live lookup carry a `partial` list and the report says plainly what to confirm.
+// None of the three expose insurance filings, UCR registration or the BOC-3 filing, so
+// live records carry a `partial` list and the report says plainly what to confirm.
 
 const QC_ENDPOINT = 'https://mobile.fmcsa.dot.gov/qc/services/carriers';
 const CENSUS_ENDPOINT = 'https://data.transportation.gov/resource/az4n-8mr2.json';
+const SAFER_ENDPOINT = 'https://safer.fmcsa.dot.gov/query.asp';
+const USER_AGENT = 'Rigdue/1.0 (+https://github.com/hossam8200/rigdue)';
 
 const SAFETY_RATINGS = { S: 'Satisfactory', C: 'Conditional', U: 'Unsatisfactory' };
 
-// Fields the open feed simply does not carry. Shown to the client as "confirm this".
-const PUBLIC_GAPS = [
+// Fields no public FMCSA source carries. Shown to the client as "confirm this".
+export const LIVE_GAPS = [
   'insurance filing and expiry (BMC-91/91X)',
   'UCR registration year',
   'BOC-3 process agent',
@@ -30,6 +38,20 @@ function isoDate(value) {
   const digits = String(value ?? '').replace(/\D/g, '');
   if (digits.length !== 8) return null;
   return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`;
+}
+
+// SAFER prints dates as MM/DD/YYYY.
+function isoFromSlash(value) {
+  const m = String(value ?? '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (!m) return null;
+  return `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+}
+
+function num(value) {
+  const cleaned = String(value ?? '').replace(/[^0-9.]/g, '');
+  if (!cleaned) return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : null;
 }
 
 function qcAuthorityStatus(carrier) {
@@ -66,7 +88,11 @@ export function mapFmcsaCarrier(carrier) {
     safety_rating: carrier.safetyRating || 'None',
     irp_year: null,
     random_pool_pct: null,
-    partial: PUBLIC_GAPS,
+    entity_type: null,
+    mc_number: null,
+    out_of_service_date: null,
+    safety: null,
+    partial: LIVE_GAPS,
   };
 }
 
@@ -88,25 +114,241 @@ export function mapPublicCarrier(row) {
     safety_rating: SAFETY_RATINGS[String(row.safety_rating ?? '').toUpperCase()] || 'None',
     irp_year: null,
     random_pool_pct: null,
-    partial: PUBLIC_GAPS,
+    entity_type: null,
+    mc_number: null,
+    out_of_service_date: null,
+    safety: null,
+    partial: LIVE_GAPS,
   };
 }
 
-async function getJson(url, timeoutMs = 12000) {
+// ---------------------------------------------------------------------------
+// SAFER snapshot parsing. The page is server-rendered HTML tables, so it is
+// reduced to text lines and read by label. No scripts, no captcha.
+// ---------------------------------------------------------------------------
+
+const SAFER_LABELS = new Set([
+  'Entity Type:',
+  'New Entrant Status:',
+  'USDOT Status:',
+  'Out of Service Date:',
+  'USDOT Number:',
+  'State Carrier ID Number:',
+  'MCS-150 Form Date:',
+  'MCS-150 Mileage (Year):',
+  'Operating Authority Status:',
+  'AUTHORIZED FOR:',
+  'MC/MX/FF Number(s):',
+  'Legal Name:',
+  'DBA Name:',
+  'Physical Address:',
+  'Phone:',
+  'Mailing Address:',
+  'DUNS Number:',
+  'Power Units:',
+  'Non-CMV Units:',
+  'Drivers:',
+  'Total Inspections:',
+  'Total IEP Inspections:',
+]);
+
+function decodeEntities(text) {
+  return text
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/&#x27;/gi, "'");
+}
+
+function htmlToLines(html) {
+  const stripped = html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(td|tr|div|p|th|li|h[1-6])>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ');
+  return decodeEntities(stripped)
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter((line) => line && line !== '-->' && line !== '|' && line !== 'SAFER Layout');
+}
+
+function labelValue(lines, label, from = 0) {
+  const start = lines.indexOf(label, from);
+  if (start < 0) return null;
+  for (let i = start + 1; i < Math.min(start + 5, lines.length); i += 1) {
+    const value = lines[i];
+    if (SAFER_LABELS.has(value)) return null;
+    return value;
+  }
+  return null;
+}
+
+function authorityList(lines) {
+  const start = lines.indexOf('AUTHORIZED FOR:');
+  if (start < 0) return null;
+  const out = [];
+  for (let i = start + 1; i < Math.min(start + 8, lines.length); i += 1) {
+    const value = lines[i];
+    if (!value || SAFER_LABELS.has(value) || /^For Licensing/i.test(value) || value === 'click here.') break;
+    out.push(value);
+  }
+  return out.length ? out.join('; ') : null;
+}
+
+function rowNumbers(lines, label, from, count) {
+  const start = lines.indexOf(label, from);
+  if (start < 0) return null;
+  const values = [];
+  for (let i = start + 1; i < lines.length && values.length < count; i += 1) {
+    const n = num(lines[i]);
+    if (n === null) break;
+    values.push(n);
+  }
+  return values.length === count ? values : null;
+}
+
+export function parseSaferSnapshot(html) {
+  const lines = htmlToLines(html);
+  const start = lines.indexOf('USDOT INFORMATION');
+  if (start < 0) return null;
+
+  const usdotStatus = String(labelValue(lines, 'USDOT Status:', start) || '').toUpperCase();
+  const operating = String(labelValue(lines, 'Operating Authority Status:', start) || '').toUpperCase();
+  const authorized = authorityList(lines);
+  const outOfServiceRaw = labelValue(lines, 'Out of Service Date:', start);
+
+  let authorityStatus = 'unknown';
+  if (operating.includes('OUT-OF-SERVICE') || usdotStatus === 'OUT-OF-SERVICE') authorityStatus = 'out_of_service';
+  else if (operating.includes('NOT AUTHORIZED')) authorityStatus = 'inactive';
+  else if (usdotStatus === 'ACTIVE' && authorized) authorityStatus = 'active';
+  else if (usdotStatus === 'ACTIVE') authorityStatus = 'active';
+  else if (usdotStatus === 'INACTIVE') authorityStatus = 'inactive';
+
+  const inspectionStart = lines.indexOf('US Inspection results for 24 months prior to:', start);
+  const inspections =
+    inspectionStart < 0
+      ? null
+      : rowNumbers(lines, 'Inspections', inspectionStart, 4);
+  const oos = inspectionStart < 0 ? null : rowNumbers(lines, 'Out of Service', inspectionStart, 4);
+  const crashStart = lines.indexOf('Crashes:', inspectionStart < 0 ? start : inspectionStart);
+  const crashes = crashStart < 0 ? null : rowNumbers(lines, 'Crashes', crashStart + 1, 4);
+  const totalInspections = inspectionStart < 0 ? null : num(labelValue(lines, 'Total Inspections:', inspectionStart));
+  const windowMatch = lines[inspectionStart + 1] ? String(lines[inspectionStart + 1]).match(/(\d{1,2}\/\d{1,2}\/\d{4})/) : null;
+
+  const physical = [];
+  for (let i = lines.indexOf('Physical Address:', start) + 1; i < lines.length && physical.length < 3; i += 1) {
+    if (SAFER_LABELS.has(lines[i])) break;
+    physical.push(lines[i]);
+  }
+  const stateMatch = physical.join(' ').match(/,\s*([A-Z]{2})\s+\d{5}/);
+
+  return {
+    entityType: labelValue(lines, 'Entity Type:', start),
+    authorityStatus,
+    authorityTypes: authorized,
+    outOfServiceDate: outOfServiceRaw && outOfServiceRaw !== 'None' ? isoFromSlash(outOfServiceRaw) || outOfServiceRaw : null,
+    mcNumber: labelValue(lines, 'MC/MX/FF Number(s):', start),
+    legalName: labelValue(lines, 'Legal Name:', start),
+    dbaName: labelValue(lines, 'DBA Name:', start),
+    state: stateMatch ? stateMatch[1] : null,
+    powerUnits: num(labelValue(lines, 'Power Units:', start)),
+    drivers: num(labelValue(lines, 'Drivers:', start)),
+    mcs150Date: isoFromSlash(labelValue(lines, 'MCS-150 Form Date:', start)),
+    windowEnd: windowMatch ? isoFromSlash(windowMatch[1]) : null,
+    safety: {
+      inspectionsTotal: totalInspections ?? (inspections ? inspections.reduce((a, b) => a + b, 0) : null),
+      vehicleInspections: inspections ? inspections[0] : null,
+      driverInspections: inspections ? inspections[1] : null,
+      hazmatInspections: inspections ? inspections[2] : null,
+      vehicleOos: oos ? oos[0] : null,
+      driverOos: oos ? oos[1] : null,
+      hazmatOos: oos ? oos[2] : null,
+      crashesFatal: crashes ? crashes[0] : null,
+      crashesInjury: crashes ? crashes[1] : null,
+      crashesTow: crashes ? crashes[2] : null,
+      crashesTotal: crashes ? crashes[3] : null,
+      windowEnd: windowMatch ? isoFromSlash(windowMatch[1]) : null,
+    },
+  };
+}
+
+function mergeSafer(carrier, safer) {
+  if (!safer) return carrier;
+  const merged = { ...carrier };
+  merged.entity_type = safer.entityType || carrier.entity_type;
+  merged.mc_number = safer.mcNumber || carrier.mc_number;
+  merged.out_of_service_date = safer.outOfServiceDate || carrier.out_of_service_date;
+  if (safer.authorityStatus && safer.authorityStatus !== 'unknown') merged.authority_status = safer.authorityStatus;
+  if (safer.authorityTypes) merged.authority_types = safer.authorityTypes;
+  if (!merged.legal_name || merged.legal_name === 'Unknown carrier') merged.legal_name = safer.legalName || merged.legal_name;
+  if (!merged.dba_name) merged.dba_name = safer.dbaName || null;
+  if (!merged.state) merged.state = safer.state || null;
+  if (!merged.power_units && safer.powerUnits) merged.power_units = safer.powerUnits;
+  if (!merged.mcs150_date) merged.mcs150_date = safer.mcs150Date || null;
+  merged.safety = { ...safer.safety, driverCount: safer.drivers };
+  merged.partial = LIVE_GAPS;
+  return merged;
+}
+
+function saferOnlyRecord(safer) {
+  if (!safer || !safer.legalName) return null;
+  return {
+    dot: safer.dot || '',
+    legal_name: safer.legalName,
+    dba_name: safer.dbaName || null,
+    state: safer.state || null,
+    authority_status: safer.authorityStatus || 'unknown',
+    authority_types: safer.authorityTypes || null,
+    authority_granted: null,
+    power_units: safer.powerUnits || 0,
+    mcs150_date: safer.mcs150Date || null,
+    ucr_year: null,
+    insurance_expiry: null,
+    insurance_carrier: null,
+    boc3_on_file: null,
+    safety_rating: 'None',
+    irp_year: null,
+    random_pool_pct: null,
+    entity_type: safer.entityType || null,
+    mc_number: safer.mcNumber || null,
+    out_of_service_date: safer.outOfServiceDate || null,
+    safety: { ...safer.safety, driverCount: safer.drivers },
+    partial: LIVE_GAPS,
+  };
+}
+
+async function request(url, timeoutMs = 12000, accept = 'application/json') {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(url, { headers: { accept: 'application/json' }, signal: controller.signal });
+    const response = await fetch(url, {
+      headers: { accept, 'user-agent': USER_AGENT },
+      signal: controller.signal,
+    });
     if (!response.ok) {
       console.error('FMCSA lookup returned', response.status, 'for', url.split('?')[0]);
       return null;
     }
-    return await response.json();
+    return await response.text();
   } catch (error) {
     console.error('FMCSA lookup failed:', error && error.message);
     return null;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+async function getJson(url) {
+  const body = await request(url);
+  if (!body) return null;
+  try {
+    return JSON.parse(body);
+  } catch {
+    return null;
   }
 }
 
@@ -120,12 +362,32 @@ async function fromQcMobile(dot, env) {
   return { carrier: mapFmcsaCarrier(carrier), drivers: [], basics: [], live: 'qc-mobile' };
 }
 
+async function censusRow(dot) {
+  const rows = await getJson(`${CENSUS_ENDPOINT}?$limit=1&dot_number=${encodeURIComponent(dot)}`);
+  return Array.isArray(rows) ? rows[0] || null : null;
+}
+
+async function saferSnapshot(dot) {
+  const query = new URLSearchParams({
+    searchtype: 'ANY',
+    query_type: 'queryCarrierSnapshot',
+    query_param: 'USDOT',
+    query_string: String(dot),
+  });
+  const html = await request(`${SAFER_ENDPOINT}?${query.toString()}`, 12000, 'text/html');
+  if (!html) return null;
+  return parseSaferSnapshot(html);
+}
+
 async function fromPublicData(dot) {
-  const url = `${CENSUS_ENDPOINT}?$limit=1&dot_number=${encodeURIComponent(dot)}`;
-  const rows = await getJson(url);
-  const row = Array.isArray(rows) ? rows[0] : null;
-  if (!row) return null;
-  return { carrier: mapPublicCarrier(row), drivers: [], basics: [], live: 'fmcsa-public' };
+  const [row, safer] = await Promise.all([censusRow(dot), saferSnapshot(dot)]);
+  if (row) {
+    return { carrier: mergeSafer(mapPublicCarrier(row), safer), drivers: [], basics: [], live: 'fmcsa-public' };
+  }
+  // A brand-new carrier can be in SAFER before the census file is rebuilt.
+  const fallback = saferOnlyRecord(safer ? { ...safer, dot: String(dot) } : null);
+  if (fallback) return { carrier: fallback, drivers: [], basics: [], live: 'safer' };
+  return null;
 }
 
 export async function fetchCarrierFromFmcsa(dot, env) {

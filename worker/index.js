@@ -21,6 +21,7 @@ async function handleApi(request, env, url) {
       store: store.kind,
       fmcsa: true,
       fmcsaSource: env.FMCSA_WEBKEY ? 'qc-mobile' : 'fmcsa-public',
+      safer: true,
     });
   }
 
@@ -38,20 +39,32 @@ async function handleApi(request, env, url) {
     const store = await getStore(env);
     let record = await store.getCarrier(dot);
 
-    if (!record) record = await fetchCarrierFromFmcsa(dot, env);
+    if (!record) {
+      record = await fetchCarrierFromFmcsa(dot, env);
+      // Real lookups are kept, so the carrier list fills with actual carriers instead of demos.
+      if (record && store.saveCarrier) {
+        try {
+          await store.saveCarrier(record);
+        } catch (error) {
+          console.error('Could not save carrier', dot, error && error.message);
+        }
+      }
+    }
 
     if (!record) {
       return json(
         {
           error: 'No record found for USDOT ' + dot,
-          hint: 'That number is not in the FMCSA public census feed. Check the USDOT number (digits only, no MC prefix).',
+          hint: 'That number is not in the FMCSA public census feed or the SAFER snapshot. Check the USDOT number (digits only, no MC prefix).',
         },
         404,
       );
     }
 
     const report = buildReport(record);
-    report.dataSource = record.live || 'sample';
+    report.dataSource = record.live || record.carrier.source || 'fmcsa-public';
+    report.checkedAt = record.carrier.checked_at || new Date().toISOString();
+    if (record.carrier.safety) report.safety = record.carrier.safety;
     return json(report);
   }
 
