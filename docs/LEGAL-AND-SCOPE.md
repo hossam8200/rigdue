@@ -30,8 +30,8 @@ the carrier's behalf, no legal advice — plus the terms attached to the data it
 
 - QCMobile data is used through a developer WebKey and FMCSA's developer terms of use. It is queried per
   carrier, not mirrored or redistributed in bulk.
-- SAIFER/SAFER company-snapshot pages are public FMCSA records, read one carrier at a time and shown to the
-  carrier as published.
+- SAFER company-snapshot pages are public FMCSA records, read one carrier at a time and shown to the carrier as
+  published.
 - Open datasets from <https://data.transportation.gov> are public; attribution and the published licence travel
   with any derived output.
 - Carrier records are FMCSA public data, shown as published. No demo or placeholder carriers are seeded, and
