@@ -16,7 +16,12 @@ async function handleApi(request, env, url) {
 
   if (path === '/api/health') {
     const store = await getStore(env);
-    return json({ ok: true, store: store.kind, fmcsa: Boolean(env.FMCSA_WEBKEY) });
+    return json({
+      ok: true,
+      store: store.kind,
+      fmcsa: true,
+      fmcsaSource: env.FMCSA_WEBKEY ? 'qc-mobile' : 'fmcsa-public',
+    });
   }
 
   if (path === '/api/carriers' && request.method === 'GET') {
@@ -39,13 +44,15 @@ async function handleApi(request, env, url) {
       return json(
         {
           error: 'No record found for USDOT ' + dot,
-          hint: 'This build ships with sample carriers only. Live FMCSA lookup turns on when an FMCSA_WEBKEY secret is added.',
+          hint: 'That number is not in the FMCSA public census feed. Check the USDOT number (digits only, no MC prefix).',
         },
         404,
       );
     }
 
-    return json(buildReport(record));
+    const report = buildReport(record);
+    report.dataSource = record.live || 'sample';
+    return json(report);
   }
 
   return json({ error: 'Not found' }, 404);
