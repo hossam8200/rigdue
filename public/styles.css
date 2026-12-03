@@ -651,6 +651,46 @@ td.num {
 }
 
 /* ---------- CSA ---------- */
+.safety-block {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  margin-bottom: 16px;
+}
+
+.safety-block .eyebrow {
+  margin: 0 0 12px;
+}
+
+.safety-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.safety-cell {
+  background: var(--paper);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.safety-n {
+  font-family: var(--mono);
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--navy);
+  line-height: 1.1;
+}
+
+.safety-l {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
 .basic {
   background: var(--card);
   border: 1px solid var(--line);
