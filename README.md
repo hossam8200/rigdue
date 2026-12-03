@@ -73,6 +73,9 @@ Bindings:
 - **`FMCSA_WEBKEY`** — optional secret, not required. Unknown USDOT numbers are resolved live from the FMCSA
   public census feed; when this secret is set, the QCMobile API is tried first and the public feed is the fallback.
 
+To deploy the same Worker to an account you own, use `wrangler.jsonc` and see
+[docs/CLOUDFLARE.md](docs/CLOUDFLARE.md).
+
 ## Repository layout
 
 ```
@@ -80,9 +83,11 @@ worker/index.js     router: /api/*, otherwise pass through to static assets
 worker/rules.js     the domain core — the twenty-two checks, scoring, calendar (pure, no I/O)
 worker/store.js     D1 + in-memory stores, schema and migrations, carrier upsert, date materialisation
 worker/fmcsa.js     live lookup: public census feed + SAFER snapshot, QCMobile when a WebKey is set
+worker/schema.sql   D1 tables for a fresh database
 public/             index.html, styles.css, app.js — the interface, no framework, no build
 scripts/dev.mjs     dependency-free local server
-deploy.json         Workers manifest
+wrangler.jsonc      Worker + assets + D1 config for your own Cloudflare account
+deploy.json         Freebuff Sites manifest
 ```
 
 More detail:
@@ -92,6 +97,7 @@ More detail:
 - [docs/DATA.md](docs/DATA.md) — D1 schema, FMCSA open-data and SAFER sources.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — what ships next and what is deliberately out of scope.
 - [docs/LEGAL-AND-SCOPE.md](docs/LEGAL-AND-SCOPE.md) — what the product may and may not do in the US market.
+- [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md) — deploying the same Worker + D1 to your own Cloudflare account.
 
 ## Data
 

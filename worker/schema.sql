@@ -1,0 +1,47 @@
+-- Rigdue schema, for a fresh D1 database in your own Cloudflare account.
+-- The Worker also creates these on its first request (worker/store.js), so applying
+-- this file is optional; it is here so the database can be inspected and reset by hand.
+
+CREATE TABLE IF NOT EXISTS carriers (
+  dot TEXT PRIMARY KEY,
+  legal_name TEXT NOT NULL,
+  dba_name TEXT,
+  state TEXT,
+  authority_status TEXT NOT NULL,
+  authority_types TEXT,
+  authority_granted TEXT,
+  power_units INTEGER DEFAULT 0,
+  mcs150_date TEXT,
+  ucr_year INTEGER,
+  insurance_expiry TEXT,
+  insurance_carrier TEXT,
+  boc3_on_file INTEGER DEFAULT 0,
+  safety_rating TEXT,
+  irp_year INTEGER,
+  random_pool_pct INTEGER,
+  source TEXT,
+  entity_type TEXT,
+  mc_number TEXT,
+  out_of_service_date TEXT,
+  safety_json TEXT,
+  checked_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS drivers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  dot TEXT NOT NULL,
+  name TEXT NOT NULL,
+  cdl_expiry TEXT,
+  med_card_expiry TEXT,
+  mvr_date TEXT,
+  clearinghouse_query_date TEXT
+);
+
+CREATE TABLE IF NOT EXISTS basics (
+  dot TEXT NOT NULL,
+  basic_key TEXT NOT NULL,
+  percentile INTEGER,
+  violations INTEGER DEFAULT 0,
+  inspections INTEGER DEFAULT 0,
+  PRIMARY KEY (dot, basic_key)
+);

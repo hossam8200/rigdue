@@ -6,6 +6,11 @@
   "description": "FMCSA compliance calendar and readiness report for small US motor carriers.",
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "start": "node scripts/dev.mjs"
+    "start": "node scripts/dev.mjs",
+    "deploy:cf": "wrangler deploy",
+    "cf:whoami": "wrangler whoami",
+    "db:create": "wrangler d1 create rigdue",
+    "db:init": "wrangler d1 execute rigdue --remote --file=worker/schema.sql",
+    "cf:tail": "wrangler tail"
   }
 }
