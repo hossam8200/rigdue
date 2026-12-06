@@ -36,6 +36,42 @@ decision: the fields below are enough to compute every deadline, and nothing bel
 `hazmatInspections`, `vehicleOos`, `driverOos`, `hazmatOos`, `crashesFatal`, `crashesInjury`, `crashesTow`,
 `crashesTotal`, `windowEnd` and `driverCount`.
 
+`ucr_year`, `insurance_expiry`, `insurance_carrier`, `boc3_on_file` and `irp_year` are legacy columns from the
+first build. The report reads those values from `profiles`, which is what the carrier's own entry writes; the
+columns stay so older rows and the migration code keep working.
+
+### `profiles`
+
+The dates no public FMCSA source carries, entered once per carrier under **Your records**. Kept in their own
+table so an FMCSA lookup (which upserts the whole `carriers` row) can never overwrite them.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `dot` | TEXT | primary key, the carrier |
+| `insurance_expiry` | TEXT | ISO date from the BMC-91/91X certificate |
+| `insurance_carrier` | TEXT | insurer name, shown in the report |
+| `ucr_year` | INTEGER | UCR registration year on file |
+| `irp_year` | INTEGER | IRP apportioned registration year |
+| `boc3_filed` | TEXT | `yes`, `no`, or null when the carrier is not sure |
+| `boc3_agent` | TEXT | process agent name |
+| `authority_granted` | TEXT | ISO date the authority was granted |
+| `updated_at` | TEXT | ISO timestamp of the last save |
+
+### `messages`
+
+Contact-form submissions. Written before any email attempt, so a message is never lost to a provider failure
+or a deployment without `RESEND_API_KEY`.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | INTEGER | autoincrement |
+| `name` | TEXT | required |
+| `email` | TEXT | required, used as the reply address |
+| `dot` | TEXT | optional USDOT number from the form |
+| `message` | TEXT | required, capped at 2,000 characters |
+| `created_at` | TEXT | ISO timestamp |
+| `delivered` | INTEGER | 1 when Resend accepted the email |
+
 ### `drivers`
 
 | Column | Type | Notes |
@@ -98,9 +134,10 @@ no driver files and no BASIC percentiles, and the report says so.
 - If a USDOT number is not in the census file yet but is in SAFER (a very new registration), the SAFER record is
   used on its own with `source: "safer"`.
 - The FMCSA Licensing & Insurance page (`li-public.fmcsa.dot.gov`) sits behind a challenge question, and the
-  `n46a-mfgy` Socrata view refuses tabular access, so insurance, UCR and BOC-3 remain the unverified set.
-- Because insurance, UCR and BOC-3 are missing, a live report is capped at 79 (*Needs attention*) rather than
-  ever showing *Ready*.
+  `n46a-mfgy` Socrata view refuses tabular access, so insurance, UCR, IRP and BOC-3 have no automated source;
+  they are captured from the carrier in `profiles` instead.
+- Until the carrier enters those dates and its drivers, the report says which items are unverified and is capped
+  at 79 (*Needs attention*) rather than ever showing *Ready* on incomplete evidence.
 
 ### 1. QCMobile API (optional enrichment)
 

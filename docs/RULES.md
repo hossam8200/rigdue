@@ -15,10 +15,10 @@ Severity meanings:
 | # | Check | Fires when | Severity | Due date | Source |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Operating authority active | `authority_status !== "active"` | critical | — | FMCSA Licensing & Insurance |
-| 2 | BOC-3 process agent on file | `boc3_on_file` is false | critical | — | 49 CFR Part 366 |
+| 2 | BOC-3 process agent on file | the carrier recorded `boc3_filed = "no"` (unknown is unverified, not a finding) | critical | — | 49 CFR Part 366 |
 | 3 | Liability insurance filing | BMC-91/91X expiry within 30 days, or already lapsed | critical if lapsed, warning within 30 days | `insurance_expiry` | FMCSA L&I (BMC-91/91X) |
 | 4 | MCS-150 update | due within 120 days, or overdue — 18 months from authority grant for a new entrant, otherwise 24 months from the last update | critical if overdue, warning within 45 days | computed | 49 CFR 390.19 |
-| 5 | UCR registration | `ucr_year` is missing or before the current year | critical | 1 January | Unified Carrier Registration Plan |
+| 5 | UCR registration | `ucr_year` is before the current year (a missing year is unverified, not a finding) | critical | 1 January | Unified Carrier Registration Plan |
 | 6 | IRP apportioned registration | `irp_year` before the current year | warning | 31 January | International Registration Plan |
 
 ## Safety windows
@@ -59,12 +59,31 @@ that lists exactly what to confirm. It is not counted among the twenty-two check
 - **action** — one step, phrased as an instruction, that closes the item. Not "review compliance"; "book the
   DOT physical; the examiner issues the card the same visit and a copy goes in the file".
 
+## Self-reported records and the 79 cap
+
+FMCSA publishes none of these, so they can only come from the carrier: insurance filing and expiry, UCR year,
+IRP year, BOC-3 status, authority grant date, and every driver qualification date. They are stored in the
+`profiles` and `drivers` tables — never in `carriers`, so a fresh lookup cannot overwrite them — and entered
+under **Your records** on the report.
+
+Anything still missing at report time becomes one warning, *"Confirm N items from your own records"*, and the
+list of what is missing is returned as `unverified`:
+
+```
+unverified = missing(insurance_expiry, ucr_year, irp_year, boc3_filed, authority_granted, drivers)
+```
+
+That is why an untouched live record always reads *Needs attention* and can reach *Ready* only after the carrier
+supplies its own dates. CSA BASIC percentiles are deliberately not in the list: FMCSA does not publish them for
+anonymous queries, so the Safety tab shows the SAFER counts and marks the percentiles "no data" rather than
+blocking every carrier forever.
+
 ## Scoring
 
 ```
 penalty = 16 × critical + 7 × warning + 2 × upcoming
-score   = clamp(100 − penalty, 4, 100)
-score   = min(score, 79) while any field is unverified
+raw     = clamp(100 − penalty, 4, 100)
+score   = unverified.length ? min(raw, 79) : raw
 ```
 
 | Score | Grade | Label |
@@ -75,7 +94,8 @@ score   = min(score, 79) while any field is unverified
 
 The floor of 4 is intentional: a fleet with a dead authority and five expired medical cards should read as
 "4, action needed", not as a zero that looks like a rendering bug. The 79 ceiling exists for the same reason in
-reverse: a record missing insurance and BOC-3 evidence must not read as *Ready*.
+reverse: a record missing insurance and BOC-3 evidence must not read as *Ready*. Once the carrier enters every
+missing date, the ceiling no longer applies and a clean record can score 85 or above.
 
 ## Adding a rule
 
