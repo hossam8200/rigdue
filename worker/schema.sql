@@ -45,3 +45,28 @@ CREATE TABLE IF NOT EXISTS basics (
   inspections INTEGER DEFAULT 0,
   PRIMARY KEY (dot, basic_key)
 );
+
+-- What only the carrier knows: insurance filing, UCR/IRP years, BOC-3, grant date.
+-- A separate table so a fresh FMCSA lookup never overwrites entered values.
+CREATE TABLE IF NOT EXISTS profiles (
+  dot TEXT PRIMARY KEY,
+  insurance_expiry TEXT,
+  insurance_carrier TEXT,
+  ucr_year INTEGER,
+  irp_year INTEGER,
+  boc3_filed TEXT,
+  boc3_agent TEXT,
+  authority_granted TEXT,
+  updated_at TEXT
+);
+
+-- Contact-form submissions, kept even when email delivery fails or is unconfigured.
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  dot TEXT,
+  message TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  delivered INTEGER DEFAULT 0
+);
