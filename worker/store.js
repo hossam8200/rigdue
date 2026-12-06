@@ -1,5 +1,3 @@
-import { LIVE_GAPS } from './fmcsa.js';
-
 // Storage is real carrier records only. Every carrier in the list arrived from an FMCSA
 // lookup (public census file + SAFER snapshot); demo rows from earlier builds are purged.
 
@@ -41,6 +39,29 @@ const SCHEMA = [
     inspections INTEGER DEFAULT 0,
     PRIMARY KEY (dot, basic_key)
   )`,
+  // What only the carrier knows: insurance filing, UCR and IRP years, BOC-3, grant date.
+  // A separate table, so a fresh FMCSA lookup can never overwrite an entered date.
+  `CREATE TABLE IF NOT EXISTS profiles (
+    dot TEXT PRIMARY KEY,
+    insurance_expiry TEXT,
+    insurance_carrier TEXT,
+    ucr_year INTEGER,
+    irp_year INTEGER,
+    boc3_filed TEXT,
+    boc3_agent TEXT,
+    authority_granted TEXT,
+    updated_at TEXT
+  )`,
+  // Contact-form submissions, kept even when email delivery is unconfigured or fails.
+  `CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    dot TEXT,
+    message TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    delivered INTEGER DEFAULT 0
+  )`,
 ];
 
 // Columns added after the first production release. Applied with ALTER TABLE so an
@@ -81,6 +102,29 @@ const CARRIER_COLUMNS = [
 
 const CARRIER_DATE_FIELDS = ['authority_granted', 'mcs150_date', 'insurance_expiry'];
 const DRIVER_DATE_FIELDS = ['cdl_expiry', 'med_card_expiry', 'mvr_date', 'clearinghouse_query_date'];
+const PROFILE_DATE_FIELDS = ['insurance_expiry', 'authority_granted'];
+const PROFILE_FIELDS = [
+  'insurance_expiry',
+  'insurance_carrier',
+  'ucr_year',
+  'irp_year',
+  'boc3_filed',
+  'boc3_agent',
+  'authority_granted',
+];
+const DRIVER_FIELDS = ['name', ...DRIVER_DATE_FIELDS];
+
+// Only the keys the caller actually sent are kept, so saving a half-filled form never
+// blanks a field it did not touch.
+function pick(fields, allowed) {
+  const out = {};
+  for (const key of allowed) {
+    if (!(key in (fields || {}))) continue;
+    const value = fields[key];
+    out[key] = value === '' || value === undefined ? null : value;
+  }
+  return out;
+}
 
 // A stored date is either a day offset ("-41", "240") or an ISO string.
 function isOffset(value) {
@@ -116,14 +160,20 @@ function normalizeCarrier(row) {
   out.out_of_service_date = materialize(row.out_of_service_date);
   out.live = row.source || null;
   out.checked_at = row.checked_at || null;
-  // Anything that came from a live source still lacks insurance, UCR and BOC-3 detail.
-  if (out.live && !Array.isArray(out.partial)) out.partial = LIVE_GAPS;
   return out;
 }
 
 function normalizeDriver(row) {
   const out = { ...row };
   for (const field of DRIVER_DATE_FIELDS) out[field] = materialize(row[field]);
+  return out;
+}
+
+function normalizeProfile(row) {
+  if (!row) return null;
+  const out = { ...row };
+  for (const field of PROFILE_DATE_FIELDS) out[field] = materialize(row[field]);
+  delete out.dot;
   return out;
 }
 
@@ -143,6 +193,9 @@ function memoryStore() {
   const carriers = new Map();
   const drivers = new Map();
   const basics = new Map();
+  const profiles = new Map();
+  const messages = [];
+  let nextDriverId = 1;
 
   return {
     kind: 'memory',
@@ -152,12 +205,14 @@ function memoryStore() {
         .map(listShape);
     },
     async getCarrier(dot) {
-      const found = carriers.get(String(dot));
+      const key = String(dot);
+      const found = carriers.get(key);
       if (!found) return null;
       return {
         carrier: normalizeCarrier(found),
-        drivers: (drivers.get(String(dot)) || []).map(normalizeDriver),
-        basics: basics.get(String(dot)) || [],
+        drivers: (drivers.get(key) || []).map(normalizeDriver),
+        basics: basics.get(key) || [],
+        profile: normalizeProfile(profiles.get(key) || null),
       };
     },
     async saveCarrier(record) {
@@ -166,8 +221,33 @@ function memoryStore() {
       row.source = record.live || record.carrier.source || 'fmcsa-public';
       row.checked_at = new Date().toISOString();
       delete row.safety;
-      delete row.partial;
       carriers.set(String(row.dot), row);
+    },
+    async saveProfile(dot, fields) {
+      const key = String(dot);
+      const next = { ...(profiles.get(key) || {}), ...pick(fields, PROFILE_FIELDS), dot: key, updated_at: new Date().toISOString() };
+      profiles.set(key, next);
+      return normalizeProfile(next);
+    },
+    async addDriver(dot, fields) {
+      const key = String(dot);
+      const row = { id: nextDriverId, dot: key, name: null, ...pick(fields, DRIVER_FIELDS) };
+      nextDriverId += 1;
+      const list = drivers.get(key) || [];
+      list.push(row);
+      drivers.set(key, list);
+      return normalizeDriver(row);
+    },
+    async deleteDriver(dot, id) {
+      const key = String(dot);
+      const list = drivers.get(key) || [];
+      const next = list.filter((d) => String(d.id) !== String(id));
+      drivers.set(key, next);
+      return next.length !== list.length;
+    },
+    async saveMessage(entry) {
+      messages.push({ id: messages.length + 1, ...entry });
+      return messages.length;
     },
   };
 }
@@ -208,14 +288,18 @@ function d1Store(db) {
       const carrier = await db.prepare('SELECT * FROM carriers WHERE dot = ?').bind(String(dot)).first();
       if (!carrier) return null;
       const driverRows = await db
-        .prepare('SELECT name, cdl_expiry, med_card_expiry, mvr_date, clearinghouse_query_date FROM drivers WHERE dot = ? ORDER BY name')
+        .prepare(
+          'SELECT id, name, cdl_expiry, med_card_expiry, mvr_date, clearinghouse_query_date FROM drivers WHERE dot = ? ORDER BY name',
+        )
         .bind(String(dot))
         .all();
       const basicRows = await db.prepare('SELECT basic_key, percentile, violations, inspections FROM basics WHERE dot = ?').bind(String(dot)).all();
+      const profile = await db.prepare('SELECT * FROM profiles WHERE dot = ?').bind(String(dot)).first();
       return {
         carrier: normalizeCarrier(carrier),
         drivers: (driverRows.results || []).map(normalizeDriver),
         basics: basicRows.results || [],
+        profile: normalizeProfile(profile || null),
       };
     },
     async saveCarrier(record) {
@@ -234,6 +318,42 @@ function d1Store(db) {
         )
         .bind(...columns.map((c) => values[c] ?? null))
         .run();
+    },
+    async saveProfile(dot, fields) {
+      const key = String(dot);
+      const existing = await db.prepare('SELECT * FROM profiles WHERE dot = ?').bind(key).first();
+      const merged = { ...(existing || {}), ...pick(fields, PROFILE_FIELDS), dot: key, updated_at: new Date().toISOString() };
+      const columns = ['dot', ...PROFILE_FIELDS, 'updated_at'];
+      const updates = columns.filter((c) => c !== 'dot').map((c) => `${c} = excluded.${c}`).join(', ');
+      await db
+        .prepare(
+          `INSERT INTO profiles (${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')}) ON CONFLICT(dot) DO UPDATE SET ${updates}`,
+        )
+        .bind(...columns.map((c) => merged[c] ?? null))
+        .run();
+      return normalizeProfile(merged);
+    },
+    async addDriver(dot, fields) {
+      const key = String(dot);
+      const row = { name: null, ...pick(fields, DRIVER_FIELDS) };
+      const columns = ['dot', ...DRIVER_FIELDS];
+      const result = await db
+        .prepare(`INSERT INTO drivers (${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')})`)
+        .bind(key, ...DRIVER_FIELDS.map((f) => row[f] ?? null))
+        .run();
+      const id = result.meta ? result.meta.last_row_id : null;
+      return normalizeDriver({ id, dot: key, ...row });
+    },
+    async deleteDriver(dot, id) {
+      const result = await db.prepare('DELETE FROM drivers WHERE dot = ? AND id = ?').bind(String(dot), String(id)).run();
+      return Boolean(result.meta && result.meta.changes);
+    },
+    async saveMessage(entry) {
+      const result = await db
+        .prepare('INSERT INTO messages (name, email, dot, message, created_at, delivered) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(entry.name, entry.email, entry.dot || null, entry.message, entry.created_at, entry.delivered ? 1 : 0)
+        .run();
+      return result.meta ? result.meta.last_row_id : null;
     },
   };
 }

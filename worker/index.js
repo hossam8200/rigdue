@@ -7,8 +7,254 @@ const JSON_HEADERS = {
   'cache-control': 'no-store',
 };
 
+// Contact form destination. The address is a deployment setting, not a secret.
+const CONTACT_TO = 'hossam.8200@gmail.com';
+// Until a domain is verified in Resend, its shared sender may only deliver to the
+// Resend account owner's own address — which is exactly this mailbox.
+const CONTACT_FROM = 'Rigdue <onboarding@resend.dev>';
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
+}
+
+async function readJson(request) {
+  try {
+    const body = await request.json();
+    return body && typeof body === 'object' ? body : null;
+  } catch {
+    return null;
+  }
+}
+
+// Look the carrier up from FMCSA the first time it is seen, then serve it from the store.
+async function loadCarrier(store, dot, env) {
+  const existing = await store.getCarrier(dot);
+  if (existing) return existing;
+
+  const record = await fetchCarrierFromFmcsa(dot, env);
+  if (!record) return null;
+  if (store.saveCarrier) {
+    try {
+      await store.saveCarrier(record);
+    } catch (error) {
+      console.error('Could not save carrier', dot, error && error.message);
+    }
+  }
+  return store.getCarrier(dot);
+}
+
+function shapeReport(record) {
+  const report = buildReport(record);
+  report.dataSource = record.carrier.live || record.carrier.source || 'fmcsa-public';
+  report.checkedAt = record.carrier.checked_at || new Date().toISOString();
+  if (record.carrier.safety) report.safety = record.carrier.safety;
+  return report;
+}
+
+// undefined means "not sent", null means "clear it"; an invalid value is rejected.
+function isoDay(value) {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  const text = String(value).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return undefined;
+  const parsed = new Date(text + 'T00:00:00Z');
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== text) return undefined;
+  return text;
+}
+
+function yearValue(value) {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1990 || n > 2100) return undefined;
+  return n;
+}
+
+function textValue(value, max = 120) {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  const text = String(value).trim().slice(0, max);
+  return text || null;
+}
+
+const digitsOnly = (value) => String(value || '').replace(/\D/g, '');
+
+async function handleProfile(request, env, dot) {
+  if (request.method !== 'GET' && request.method !== 'PUT' && request.method !== 'POST') {
+    return json({ error: 'Method not allowed' }, 405);
+  }
+
+  const store = await getStore(env);
+  const record = await loadCarrier(store, dot, env);
+  if (!record) return json({ error: 'No record found for USDOT ' + dot }, 404);
+  if (request.method === 'GET') return json(shapeReport(record));
+
+  const body = await readJson(request);
+  if (!body) return json({ error: 'Send a JSON body with the fields to save.' }, 400);
+
+  const fields = {};
+  const invalid = [];
+
+  for (const [key, column] of [
+    ['insuranceExpiry', 'insurance_expiry'],
+    ['authorityGranted', 'authority_granted'],
+  ]) {
+    if (!(key in body)) continue;
+    const value = isoDay(body[key]);
+    if (value === undefined) invalid.push(key);
+    else fields[column] = value;
+  }
+
+  for (const [key, column] of [
+    ['ucrYear', 'ucr_year'],
+    ['irpYear', 'irp_year'],
+  ]) {
+    if (!(key in body)) continue;
+    const value = yearValue(body[key]);
+    if (value === undefined) invalid.push(key);
+    else fields[column] = value;
+  }
+
+  const insuranceCarrier = textValue(body.insuranceCarrier);
+  if (insuranceCarrier !== undefined) fields.insurance_carrier = insuranceCarrier;
+  const boc3Agent = textValue(body.boc3Agent);
+  if (boc3Agent !== undefined) fields.boc3_agent = boc3Agent;
+
+  if ('boc3Filed' in body) {
+    const value = body.boc3Filed;
+    if (value === '' || value === null) fields.boc3_filed = null;
+    else if (value === 'yes' || value === 'no') fields.boc3_filed = value;
+    else invalid.push('boc3Filed');
+  }
+
+  if (invalid.length) {
+    return json({ error: 'Check these fields: ' + invalid.join(', '), fields: invalid }, 400);
+  }
+  if (!Object.keys(fields).length) return json({ error: 'Nothing to save.' }, 400);
+
+  await store.saveProfile(dot, fields);
+  return json(shapeReport(await store.getCarrier(dot)));
+}
+
+const DRIVER_DATE_INPUTS = [
+  ['cdlExpiry', 'cdl_expiry'],
+  ['medCardExpiry', 'med_card_expiry'],
+  ['mvrDate', 'mvr_date'],
+  ['clearinghouseQueryDate', 'clearinghouse_query_date'],
+];
+
+async function handleDrivers(request, env, dot, driverId) {
+  const store = await getStore(env);
+  const record = await store.getCarrier(dot);
+  if (!record) return json({ error: 'No record found for USDOT ' + dot }, 404);
+
+  if (driverId) {
+    if (request.method !== 'DELETE') return json({ error: 'Method not allowed' }, 405);
+    await store.deleteDriver(dot, driverId);
+    return json(shapeReport(await store.getCarrier(dot)));
+  }
+
+  if (request.method === 'GET') return json({ drivers: record.drivers });
+  if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+
+  const body = await readJson(request);
+  if (!body) return json({ error: 'Send a JSON body with the driver fields.' }, 400);
+
+  const name = textValue(body.name, 80);
+  if (!name) return json({ error: 'A driver name is required.' }, 400);
+
+  const fields = { name };
+  const invalid = [];
+  for (const [key, column] of DRIVER_DATE_INPUTS) {
+    if (!(key in body)) continue;
+    const value = isoDay(body[key]);
+    if (value === undefined) invalid.push(key);
+    else fields[column] = value;
+  }
+  if (invalid.length) return json({ error: 'Check these dates: ' + invalid.join(', '), fields: invalid }, 400);
+
+  await store.addDriver(dot, fields);
+  return json(shapeReport(await store.getCarrier(dot)));
+}
+
+async function sendContactEmail(env, entry) {
+  if (!env.RESEND_API_KEY) return false;
+
+  const lines = [
+    'Rigdue contact form',
+    '',
+    'Name:  ' + entry.name,
+    'Email: ' + entry.email,
+    entry.dot ? 'USDOT: ' + entry.dot : 'USDOT: not given',
+    'Received: ' + entry.created_at,
+    '',
+    'Message:',
+    entry.message,
+    '',
+    'Reply to this email to answer the sender directly.',
+  ];
+
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      authorization: 'Bearer ' + env.RESEND_API_KEY,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: env.CONTACT_FROM || CONTACT_FROM,
+      to: [env.CONTACT_TO || CONTACT_TO],
+      reply_to: entry.email,
+      subject: 'Rigdue contact form — ' + entry.name,
+      text: lines.join('\n'),
+    }),
+  });
+
+  if (!response.ok) {
+    const detail = await response.text();
+    console.error('Resend rejected the message:', response.status, detail.slice(0, 300));
+    return false;
+  }
+  return true;
+}
+
+async function handleContact(request, env) {
+  if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+
+  const body = await readJson(request);
+  if (!body) return json({ error: 'Send a JSON body with the message.' }, 400);
+
+  // Honeypot: a field no person sees or fills in. Bots get a success and nothing is stored.
+  if (textValue(body.website)) return json({ ok: true, emailed: false });
+
+  const name = textValue(body.name, 80);
+  const email = textValue(body.email, 120);
+  const message = textValue(body.message, 2000);
+  const dot = digitsOnly(body.dot).slice(0, 10) || null;
+
+  if (!name) return json({ error: 'Please add your name.' }, 400);
+  if (!email || !EMAIL_RE.test(email)) return json({ error: 'Please add a valid email address.' }, 400);
+  if (!message || message.length < 5) return json({ error: 'Please write a short message.' }, 400);
+
+  const entry = { name, email, dot, message, created_at: new Date().toISOString(), delivered: false };
+
+  try {
+    entry.delivered = await sendContactEmail(env, entry);
+  } catch (error) {
+    console.error('Contact email failed:', error && error.message);
+  }
+
+  const store = await getStore(env);
+  try {
+    await store.saveMessage(entry);
+  } catch (error) {
+    console.error('Could not save contact message:', error && error.message);
+  }
+
+  if (!entry.delivered && !env.RESEND_API_KEY) {
+    return json({ ok: true, emailed: false, note: 'Saved. Email delivery is not configured on this deployment yet.' });
+  }
+  return json({ ok: true, emailed: entry.delivered });
 }
 
 async function handleApi(request, env, url) {
@@ -25,31 +271,21 @@ async function handleApi(request, env, url) {
     });
   }
 
+  if (path === '/api/contact') return handleContact(request, env);
+
   if (path === '/api/carriers' && request.method === 'GET') {
     const store = await getStore(env);
     const carriers = await store.listCarriers();
     return json({ carriers });
   }
 
-  const match = path.match(/^\/api\/report\/([^/]+)$/);
-  if (match && request.method === 'GET') {
-    const dot = decodeURIComponent(match[1]).replace(/\D/g, '');
+  const reportMatch = path.match(/^\/api\/report\/([^/]+)$/);
+  if (reportMatch && request.method === 'GET') {
+    const dot = digitsOnly(decodeURIComponent(reportMatch[1]));
     if (!dot) return json({ error: 'Enter a USDOT number (digits only).' }, 400);
 
     const store = await getStore(env);
-    let record = await store.getCarrier(dot);
-
-    if (!record) {
-      record = await fetchCarrierFromFmcsa(dot, env);
-      // Real lookups are kept, so the carrier list fills with actual carriers instead of demos.
-      if (record && store.saveCarrier) {
-        try {
-          await store.saveCarrier(record);
-        } catch (error) {
-          console.error('Could not save carrier', dot, error && error.message);
-        }
-      }
-    }
+    const record = await loadCarrier(store, dot, env);
 
     if (!record) {
       return json(
@@ -61,11 +297,28 @@ async function handleApi(request, env, url) {
       );
     }
 
-    const report = buildReport(record);
-    report.dataSource = record.live || record.carrier.source || 'fmcsa-public';
-    report.checkedAt = record.carrier.checked_at || new Date().toISOString();
-    if (record.carrier.safety) report.safety = record.carrier.safety;
-    return json(report);
+    return json(shapeReport(record));
+  }
+
+  const profileMatch = path.match(/^\/api\/carrier\/([^/]+)\/profile$/);
+  if (profileMatch) {
+    const dot = digitsOnly(decodeURIComponent(profileMatch[1]));
+    if (!dot) return json({ error: 'Enter a USDOT number (digits only).' }, 400);
+    return handleProfile(request, env, dot);
+  }
+
+  const driversMatch = path.match(/^\/api\/carrier\/([^/]+)\/drivers$/);
+  if (driversMatch) {
+    const dot = digitsOnly(decodeURIComponent(driversMatch[1]));
+    if (!dot) return json({ error: 'Enter a USDOT number (digits only).' }, 400);
+    return handleDrivers(request, env, dot, null);
+  }
+
+  const driverMatch = path.match(/^\/api\/carrier\/([^/]+)\/drivers\/(\d+)$/);
+  if (driverMatch) {
+    const dot = digitsOnly(decodeURIComponent(driverMatch[1]));
+    if (!dot) return json({ error: 'Enter a USDOT number (digits only).' }, 400);
+    return handleDrivers(request, env, dot, driverMatch[2]);
   }
 
   return json({ error: 'Not found' }, 404);
