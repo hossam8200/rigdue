@@ -1040,3 +1040,106 @@ td.num {
     text-align: left;
   }
 }
+
+/* ---------- self-reported records ---------- */
+select,
+textarea {
+  font: inherit;
+  font-size: 15px;
+  padding: 11px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  width: 100%;
+}
+
+textarea {
+  resize: vertical;
+  min-height: 110px;
+}
+
+select:focus,
+textarea:focus {
+  outline: 2px solid var(--navy-soft);
+  outline-offset: 1px;
+  border-color: var(--navy-soft);
+}
+
+input[type="date"],
+input[type="number"],
+input[type="text"],
+input[type="email"] {
+  font-family: inherit;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+
+.records-form {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+}
+
+.form-title {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+
+.form-intro {
+  margin: 0 0 16px;
+  max-width: 62ch;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px 16px;
+  margin-bottom: 16px;
+}
+
+.records-form .field {
+  max-width: none;
+}
+
+.field-wide {
+  max-width: none;
+  margin-bottom: 16px;
+}
+
+.records-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.records-actions .form-error {
+  margin-top: 0;
+}
+
+.driver-form {
+  margin-top: 18px;
+}
+
+.btn.tiny {
+  font-size: 12px;
+  padding: 5px 10px;
+}
+
+.actions-cell {
+  text-align: right;
+}
+
+.hp {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.small {
+  font-size: 13px;
+}
