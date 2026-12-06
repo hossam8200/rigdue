@@ -236,9 +236,9 @@ export function buildReport({ carrier: rawCarrier, drivers = [], basics = [], pr
     push({
       key: 'unverified',
       area: 'Data',
-      title: 'Confirm ' + unverified.length + ' item' + (unverified.length === 1 ? '' : 's') + ' from your own records',
-      detail: 'FMCSA does not publish ' + unverified.join(', ') + '.',
-      why: 'A score built on guesses is worse than a short list of what to confirm, so these are left out rather than assumed.',
+      title: unverified.length + ' item' + (unverified.length === 1 ? '' : 's') + ' not confirmed by you yet',
+      detail: 'FMCSA does not publish ' + unverified.join(', ') + '. These are marked unconfirmed, not non-compliant.',
+      why: 'Rigdue will not guess a date it cannot see, so the score stays below Ready until you fill these in. The number reflects missing evidence, not a compliance failure.',
       severity: 'warning',
       source: 'Carrier records',
       action: 'Open \u201cYour records\u201d on this report, enter the dates, and the score and calendar update immediately.',

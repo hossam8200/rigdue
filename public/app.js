@@ -4,6 +4,32 @@ const state = { report: null, carriers: [] };
 
 const SEV_LABEL = { critical: 'Critical', warning: 'Warning', info: 'Upcoming' };
 
+// The edit code opens writes on this deployment. It is kept in this browser only, never sent
+// with reads, so a carrier can be checked by anyone and changed only by whoever holds it.
+const EDIT_CODE_KEY = 'rigdue-edit-code';
+
+function editCode() {
+  try {
+    return localStorage.getItem(EDIT_CODE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function rememberEditCode(value) {
+  try {
+    if (value) localStorage.setItem(EDIT_CODE_KEY, value);
+    else localStorage.removeItem(EDIT_CODE_KEY);
+  } catch {
+    /* private mode: the code is still used for this submission */
+  }
+}
+
+function writeHeaders(extra = {}) {
+  const code = editCode();
+  return code ? { ...extra, 'x-rigdue-code': code } : extra;
+}
+
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -167,6 +193,10 @@ function yearField(label, name, value) {
   return `<label class="field"><span class="field-label">${esc(label)}</span><input type="number" name="${name}" min="1990" max="2100" step="1" value="${value ?? ''}" /></label>`;
 }
 
+function passwordField(label, name, value) {
+  return `<label class="field"><span class="field-label">${esc(label)}</span><input type="password" name="${name}" value="${esc(value || '')}" autocomplete="off" maxlength="64" /></label>`;
+}
+
 function renderRecords(report) {
   const p = report.profile || {};
   const missing = report.unverified || [];
@@ -175,7 +205,7 @@ function renderRecords(report) {
     <form id="records-form" class="records-form" autocomplete="off">
       <h3 class="form-title">Your records</h3>
       <p class="muted small form-intro">
-        FMCSA does not publish these ${missing.length ? '— ' + missing.length + ' item' + (missing.length === 1 ? ' is' : 's are') + ' still unverified' : ''}. Enter them from your own files and the score and calendar update immediately.
+        FMCSA does not publish these ${missing.length ? '— ' + missing.length + ' item' + (missing.length === 1 ? ' is' : 's are') + ' not confirmed yet' : ''}. Enter them from your own files and the score and calendar update immediately.
       </p>
       <div class="form-grid">
         ${dateField('Insurance expiry (BMC-91/91X)', 'insuranceExpiry', p.insuranceExpiry)}
@@ -192,6 +222,7 @@ function renderRecords(report) {
         </label>
         ${textField('Process agent name', 'boc3Agent', p.boc3Agent)}
         ${dateField('Authority granted', 'authorityGranted', p.authorityGranted)}
+        ${passwordField('Edit code', 'editCode', editCode())}
       </div>
       <div class="records-actions">
         <button class="btn primary" type="submit">Save records</button>
@@ -200,7 +231,7 @@ function renderRecords(report) {
         }</span>
         <p class="form-error" id="records-error" hidden></p>
       </div>
-      <p class="muted small">Dates and a carrier name only — no policy numbers, licence numbers or SSNs.</p>
+      <p class="muted small">Dates and a carrier name only — no policy numbers, licence numbers or SSNs. Saving needs the edit code for this deployment; it is remembered in this browser.</p>
     </form>`;
 
   wireRecordsForm();
@@ -215,6 +246,7 @@ function wireRecordsForm() {
     const errorEl = $('#records-error');
     errorEl.hidden = true;
     const data = new FormData(form);
+    rememberEditCode(String(data.get('editCode') || '').trim());
 
     const payload = {
       insuranceExpiry: data.get('insuranceExpiry') || null,
@@ -229,7 +261,7 @@ function wireRecordsForm() {
     try {
       const res = await fetch('/api/carrier/' + encodeURIComponent(state.report.dot) + '/profile', {
         method: 'PUT',
-        headers: { 'content-type': 'application/json' },
+        headers: writeHeaders({ 'content-type': 'application/json' }),
         body: JSON.stringify(payload),
       });
       const body = await res.json();
@@ -281,6 +313,7 @@ function renderDrivers(report) {
         ${dateField('DOT medical card expiry', 'medCardExpiry')}
         ${dateField('Last MVR review', 'mvrDate')}
         ${dateField('Last Clearinghouse query', 'clearinghouseQueryDate')}
+        ${passwordField('Edit code', 'editCode', editCode())}
       </div>
       <div class="records-actions">
         <button class="btn primary" type="submit">Add driver</button>
@@ -297,7 +330,7 @@ function renderDrivers(report) {
       try {
         const res = await fetch(
           '/api/carrier/' + encodeURIComponent(state.report.dot) + '/drivers/' + encodeURIComponent(btn.dataset.driverId),
-          { method: 'DELETE' },
+          { method: 'DELETE', headers: writeHeaders() },
         );
         const body = await res.json();
         if (!res.ok) throw new Error(body.error || 'Could not remove the driver.');
@@ -332,6 +365,7 @@ function wireDriverForm() {
     const errorEl = $('#driver-error');
     errorEl.hidden = true;
     const data = new FormData(form);
+    rememberEditCode(String(data.get('editCode') || '').trim());
 
     const payload = {
       name: data.get('name') || '',
@@ -344,7 +378,7 @@ function wireDriverForm() {
     try {
       const res = await fetch('/api/carrier/' + encodeURIComponent(state.report.dot) + '/drivers', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: writeHeaders({ 'content-type': 'application/json' }),
         body: JSON.stringify(payload),
       });
       const body = await res.json();
