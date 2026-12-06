@@ -18,6 +18,30 @@ function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
 }
 
+// Records and driver dates are typed in by the carrier, so writing them needs the
+// deployment's edit code. Reads stay public: the report is FMCSA data plus these records.
+async function sha256(value) {
+  const bytes = new TextEncoder().encode(value);
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+}
+
+// null means the write is allowed; otherwise the status and message to return.
+async function editCodeProblem(request, env) {
+  if (!env.EDIT_CODE) {
+    return { status: 503, error: 'Editing is turned off on this deployment until an edit code is set.' };
+  }
+  const given = request.headers.get('x-rigdue-code') || '';
+  const [a, b] = await Promise.all([sha256(given), sha256(env.EDIT_CODE)]);
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a[i] ^ b[i];
+  if (diff !== 0) return { status: 401, error: 'That edit code is not right.' };
+  return null;
+}
+
+function denyWrite(problem) {
+  return json({ error: problem.error, editCode: true }, problem.status);
+}
+
 async function readJson(request) {
   try {
     const body = await request.json();
@@ -83,6 +107,11 @@ const digitsOnly = (value) => String(value || '').replace(/\D/g, '');
 async function handleProfile(request, env, dot) {
   if (request.method !== 'GET' && request.method !== 'PUT' && request.method !== 'POST') {
     return json({ error: 'Method not allowed' }, 405);
+  }
+
+  if (request.method !== 'GET') {
+    const problem = await editCodeProblem(request, env);
+    if (problem) return denyWrite(problem);
   }
 
   const store = await getStore(env);
@@ -151,12 +180,17 @@ async function handleDrivers(request, env, dot, driverId) {
 
   if (driverId) {
     if (request.method !== 'DELETE') return json({ error: 'Method not allowed' }, 405);
+    const problem = await editCodeProblem(request, env);
+    if (problem) return denyWrite(problem);
     await store.deleteDriver(dot, driverId);
     return json(shapeReport(await store.getCarrier(dot)));
   }
 
   if (request.method === 'GET') return json({ drivers: record.drivers });
   if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+
+  const problem = await editCodeProblem(request, env);
+  if (problem) return denyWrite(problem);
 
   const body = await readJson(request);
   if (!body) return json({ error: 'Send a JSON body with the driver fields.' }, 400);
