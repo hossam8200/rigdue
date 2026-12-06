@@ -9,6 +9,7 @@ this file is both the record of that migration and the runbook for repeating it.
 | Live URL | https://rigdue.hossam-8200.workers.dev |
 | Account ID | `e6a8cd520f751f09b304c5b3d6a85fe3` |
 | D1 database | `rigdue` — `64140f65-549d-4bd4-baf7-3b06f8ef615c` (region WNAM) |
+| Tables | `carriers`, `drivers`, `basics`, `profiles`, `messages` — created on the first request |
 | Deployed | 2026-12-03, verified: health `d1`/`safer`, `/api/report/264184` (score 75, 24,154 inspections, 701 crashes), `/api/report/3874928` (79), `/api/carriers`, page + assets |
 
 Everything is already in the repository: `wrangler.jsonc` (Worker + assets + D1 binding), `worker/schema.sql`
@@ -32,6 +33,17 @@ Token permissions, all on that one account:
 
 No zone/DNS permission is needed unless you later attach a custom domain.
 
+One further secret is optional and unrelated to the deploy:
+
+| Name | What it does |
+| --- | --- |
+| `RESEND_API_KEY` | enables email delivery for the contact form (`POST /api/contact`). Without it, submissions are still saved in D1 and the form says delivery is not configured. |
+
+Set it with `npx wrangler secret put RESEND_API_KEY` (value pasted at the prompt, never in a file). The Worker sends
+from Resend's shared `onboarding@resend.dev` to the account owner's own address, which works before any domain is
+verified; verify a domain and set `CONTACT_FROM` once a branded sender is wanted. `CONTACT_TO` defaults to
+`hossam.8200@gmail.com`.
+
 ## Steps (run once per account; already done for the current one)
 
 1. `npx wrangler@4 whoami` — confirm the token and account.
@@ -51,7 +63,7 @@ With no zone in the account, the Worker is published on the account's `workers.d
 https://rigdue.<your-subdomain>.workers.dev
 ```
 
-The current deployment uses the subdomain `hossam-8200`: https://rigdue.hossam-8200.workers.dev
+The current deployment uses the subdomain `hossam-8200`.
 
 If the account has never used Workers, register the subdomain once in the dashboard (Workers & Pages →
 your subdomain). A custom domain needs a zone in the same account first; then it is attached with

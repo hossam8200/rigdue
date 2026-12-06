@@ -31,6 +31,7 @@ The deployed hostname still carries the project's first working title, *truckfil
 - **Readiness score** — 0–100 with a *Ready / Needs attention / Action needed* grade.
 - **Severity-ranked gaps** — what is wrong, why it costs money, and what to do, each with its regulatory source.
 - **Twelve-month calendar** — every dated obligation for the next year, in the order it will hit.
+- **Your records** — the dates FMCSA never publishes (insurance expiry, UCR and IRP years, BOC-3, authority grant) plus CDL, medical card, MVR and Clearinghouse dates per driver. Entering them turns the gap list into a real expiry calendar and lifts the score cap.
 - **Driver file tracker** — CDL, DOT medical card, annual MVR and Clearinghouse annual query per driver.
 - **Safety (CSA) review** — the seven BASICs against the 65 intervention threshold.
 - **Printable snapshot** — a one-page summary for a broker, insurer or new-entrant auditor.
@@ -56,6 +57,10 @@ shim, and falls back to an in-memory store when no D1 binding is present.
 | `GET` | `/api/health` | `{ ok, store: "d1" \| "memory", fmcsa: boolean, safer: boolean }` |
 | `GET` | `/api/carriers` | carriers already looked up and saved, with source and last check time |
 | `GET` | `/api/report/:dot` | the full report for one USDOT number (404 if unknown) |
+| `PUT` | `/api/carrier/:dot/profile` | save insurance expiry and carrier, UCR/IRP year, BOC-3 status and agent, authority grant date; returns the rebuilt report |
+| `POST` | `/api/carrier/:dot/drivers` | add a driver with CDL, medical card, MVR and Clearinghouse dates |
+| `DELETE` | `/api/carrier/:dot/drivers/:id` | remove a driver and their dates |
+| `POST` | `/api/contact` | contact-form submission; saved in `messages`, emailed through Resend when `RESEND_API_KEY` is set |
 
 ```bash
 curl -s localhost:3002/api/health
@@ -73,6 +78,9 @@ Bindings:
   into them; demo rows from earlier builds are deleted once on startup. Without D1 the app keeps carriers in memory.
 - **`FMCSA_WEBKEY`** — optional secret, not required. Unknown USDOT numbers are resolved live from the FMCSA
   public census feed; when this secret is set, the QCMobile API is tried first and the public feed is the fallback.
+- **`RESEND_API_KEY`** — optional secret. When set, `POST /api/contact` emails each submission to
+  `hossam.8200@gmail.com` through Resend; without it the message is still saved in D1 and the form says so.
+  `CONTACT_TO` and `CONTACT_FROM` override the defaults if the mailbox or verified sender changes.
 
 ## Repository layout
 
