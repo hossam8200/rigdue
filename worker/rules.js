@@ -70,10 +70,35 @@ function expirySeverity(daysLeft, warnDays = 30) {
   return 'info';
 }
 
-export function buildReport({ carrier, drivers = [], basics = [] }, now = new Date()) {
+export function buildReport({ carrier: rawCarrier, drivers = [], basics = [], profile = null }, now = new Date()) {
   const todayUTC = startOfDay(now);
   const items = [];
   const year = now.getUTCFullYear();
+
+  // What the carrier entered itself wins over what FMCSA published. These are the fields
+  // the public feeds do not carry, so the report can only stop calling them unverified
+  // once the carrier supplies them.
+  const carrier = {
+    ...rawCarrier,
+    insurance_expiry: (profile && profile.insurance_expiry) || rawCarrier.insurance_expiry || null,
+    insurance_carrier: (profile && profile.insurance_carrier) || rawCarrier.insurance_carrier || null,
+    ucr_year: profile && profile.ucr_year != null ? profile.ucr_year : rawCarrier.ucr_year ?? null,
+    irp_year: profile && profile.irp_year != null ? profile.irp_year : rawCarrier.irp_year ?? null,
+    authority_granted: (profile && profile.authority_granted) || rawCarrier.authority_granted || null,
+    boc3_filed: (profile && profile.boc3_filed) || null,
+    boc3_agent: (profile && profile.boc3_agent) || null,
+  };
+
+  // Missing evidence, not missing compliance: each item here keeps the score capped.
+  // CSA BASIC percentiles are permanently unavailable to anonymous queries, so they are
+  // reported in the Safety tab as "no data" instead of holding the whole score down.
+  const unverified = [];
+  if (!carrier.insurance_expiry) unverified.push('insurance filing and expiry (BMC-91/91X)');
+  if (carrier.ucr_year == null) unverified.push('UCR registration year');
+  if (carrier.irp_year == null) unverified.push('IRP registration year');
+  if (!carrier.boc3_filed) unverified.push('BOC-3 process agent');
+  if (!carrier.authority_granted) unverified.push('authority grant date');
+  if (!drivers.length) unverified.push('driver qualification dates');
 
   const push = (item) => {
     if (!item || !item.title) return;
@@ -105,7 +130,7 @@ export function buildReport({ carrier, drivers = [], basics = [] }, now = new Da
     });
   }
 
-  if (carrier.boc3_on_file === 0) {
+  if (carrier.boc3_filed === 'no') {
     push({
       key: 'boc3',
       area: 'Authority',
@@ -206,17 +231,17 @@ export function buildReport({ carrier, drivers = [], basics = [] }, now = new Da
     });
   }
 
-  // Items the public feed could not verify, stated rather than guessed.
-  if (Array.isArray(carrier.partial) && carrier.partial.length) {
+  // What only the carrier's own files can confirm, stated rather than guessed.
+  if (unverified.length) {
     push({
       key: 'unverified',
       area: 'Data',
-      title: 'Some items could not be checked automatically',
-      detail: 'The FMCSA public feed has no ' + carrier.partial.join(', ') + '.',
+      title: 'Confirm ' + unverified.length + ' item' + (unverified.length === 1 ? '' : 's') + ' from your own records',
+      detail: 'FMCSA does not publish ' + unverified.join(', ') + '.',
       why: 'A score built on guesses is worse than a short list of what to confirm, so these are left out rather than assumed.',
       severity: 'warning',
-      source: 'FMCSA public data',
-      action: 'Enter these from the carrier\u2019s own files, or confirm them on the FMCSA Licensing & Insurance site.',
+      source: 'Carrier records',
+      action: 'Open \u201cYour records\u201d on this report, enter the dates, and the score and calendar update immediately.',
     });
   }
 
@@ -388,7 +413,6 @@ export function buildReport({ carrier, drivers = [], basics = [] }, now = new Da
   const raw = Math.max(4, Math.min(100, 100 - penalty));
   // Live records are missing insurance, UCR and CSA detail, so they cannot be called
   // "Ready" on the strength of the fields that happen to be published.
-  const unverified = Array.isArray(carrier.partial) ? carrier.partial.slice() : [];
   const score = unverified.length ? Math.min(raw, 79) : raw;
   const grade = score >= 85 ? 'ready' : score >= 60 ? 'watch' : 'action';
   const gradeLabel = score >= 85 ? 'Ready' : score >= 60 ? 'Needs attention' : 'Action needed';
@@ -419,6 +443,16 @@ export function buildReport({ carrier, drivers = [], basics = [] }, now = new Da
     basics: basicRows,
     unverified,
     safety,
+    profile: {
+      insuranceExpiry: carrier.insurance_expiry || null,
+      insuranceCarrier: carrier.insurance_carrier || null,
+      ucrYear: carrier.ucr_year ?? null,
+      irpYear: carrier.irp_year ?? null,
+      boc3Filed: carrier.boc3_filed || null,
+      boc3Agent: carrier.boc3_agent || null,
+      authorityGranted: carrier.authority_granted || null,
+      updatedAt: (profile && profile.updated_at) || null,
+    },
     carrier: {
       dot: carrier.dot,
       legalName: carrier.legal_name,
