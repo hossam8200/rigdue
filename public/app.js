@@ -44,7 +44,14 @@ function renderRing(score) {
     <span class="ring-value">${pct}</span>`;
 }
 
-function renderReport(report) {
+function selectTab(name) {
+  document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
+  document.querySelectorAll('.panel').forEach((p) => {
+    p.hidden = p.dataset.panel !== name;
+  });
+}
+
+function renderReport(report, { scroll = true } = {}) {
   state.report = report;
   const c = report.carrier;
 
@@ -76,11 +83,12 @@ function renderReport(report) {
 
   renderGaps(report);
   renderCalendar(report);
+  renderRecords(report);
   renderDrivers(report);
   renderCsa(report);
 
   $('#report').hidden = false;
-  $('#report').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (scroll) $('#report').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function renderGaps(report) {
@@ -147,49 +155,207 @@ function renderCalendar(report) {
   $('#panel-calendar').innerHTML = html;
 }
 
+function dateField(label, name, value) {
+  return `<label class="field"><span class="field-label">${esc(label)}</span><input type="date" name="${name}" value="${esc(value || '')}" /></label>`;
+}
+
+function textField(label, name, value, maxlength = 120) {
+  return `<label class="field"><span class="field-label">${esc(label)}</span><input type="text" name="${name}" value="${esc(value || '')}" maxlength="${maxlength}" /></label>`;
+}
+
+function yearField(label, name, value) {
+  return `<label class="field"><span class="field-label">${esc(label)}</span><input type="number" name="${name}" min="1990" max="2100" step="1" value="${value ?? ''}" /></label>`;
+}
+
+function renderRecords(report) {
+  const p = report.profile || {};
+  const missing = report.unverified || [];
+
+  $('#panel-records').innerHTML = `
+    <form id="records-form" class="records-form" autocomplete="off">
+      <h3 class="form-title">Your records</h3>
+      <p class="muted small form-intro">
+        FMCSA does not publish these ${missing.length ? '— ' + missing.length + ' item' + (missing.length === 1 ? ' is' : 's are') + ' still unverified' : ''}. Enter them from your own files and the score and calendar update immediately.
+      </p>
+      <div class="form-grid">
+        ${dateField('Insurance expiry (BMC-91/91X)', 'insuranceExpiry', p.insuranceExpiry)}
+        ${textField('Insurance carrier', 'insuranceCarrier', p.insuranceCarrier)}
+        ${yearField('UCR registration year', 'ucrYear', p.ucrYear)}
+        ${yearField('IRP registration year', 'irpYear', p.irpYear)}
+        <label class="field">
+          <span class="field-label">BOC-3 process agent</span>
+          <select name="boc3Filed">
+            <option value="">Not sure yet</option>
+            <option value="yes"${p.boc3Filed === 'yes' ? ' selected' : ''}>Filed</option>
+            <option value="no"${p.boc3Filed === 'no' ? ' selected' : ''}>Not filed</option>
+          </select>
+        </label>
+        ${textField('Process agent name', 'boc3Agent', p.boc3Agent)}
+        ${dateField('Authority granted', 'authorityGranted', p.authorityGranted)}
+      </div>
+      <div class="records-actions">
+        <button class="btn primary" type="submit">Save records</button>
+        <span class="muted small" id="records-status">${
+          p.updatedAt ? 'Last saved ' + new Date(p.updatedAt).toLocaleString('en-US') : 'Nothing saved yet'
+        }</span>
+        <p class="form-error" id="records-error" hidden></p>
+      </div>
+      <p class="muted small">Dates and a carrier name only — no policy numbers, licence numbers or SSNs.</p>
+    </form>`;
+
+  wireRecordsForm();
+}
+
+function wireRecordsForm() {
+  const form = $('#records-form');
+  if (!form) return;
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const errorEl = $('#records-error');
+    errorEl.hidden = true;
+    const data = new FormData(form);
+
+    const payload = {
+      insuranceExpiry: data.get('insuranceExpiry') || null,
+      insuranceCarrier: data.get('insuranceCarrier') || null,
+      ucrYear: data.get('ucrYear') || null,
+      irpYear: data.get('irpYear') || null,
+      boc3Filed: data.get('boc3Filed') || null,
+      boc3Agent: data.get('boc3Agent') || null,
+      authorityGranted: data.get('authorityGranted') || null,
+    };
+
+    try {
+      const res = await fetch('/api/carrier/' + encodeURIComponent(state.report.dot) + '/profile', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || 'Could not save the records.');
+      renderReport(body, { scroll: false });
+      selectTab('records');
+      const status = $('#records-status');
+      if (status) status.textContent = 'Saved just now';
+    } catch (err) {
+      errorEl.textContent = err.message;
+      errorEl.hidden = false;
+    }
+  });
+}
+
 function renderDrivers(report) {
-  if (!report.drivers.length) {
-    $('#panel-drivers').innerHTML =
-      '<div class="empty">No drivers tracked for this carrier. Driver qualification files are the most common audit finding.</div>';
-    return;
-  }
-
-  const dateCell = (iso, days, warn) => {
-    if (!iso) return '<td class="num">—</td>';
-    const cls = days < 0 ? 'late' : days <= warn ? 'soon' : 'ok';
-    return `<td class="num"><span class="pill ${cls}">${days < 0 ? dayLabel(days) : fmtDate(iso)}</span></td>`;
-  };
-
-  const agoCell = (daysLeft, limit) => {
-    if (daysLeft === null || daysLeft === undefined) return '<td class="num">—</td>';
-    const ago = Math.abs(daysLeft);
-    const cls = ago > limit ? 'late' : ago > limit - 30 ? 'soon' : 'ok';
-    return `<td class="num"><span class="pill ${cls}">${ago}d ago</span></td>`;
-  };
-
-  const rows = report.drivers
-    .map(
-      (d) => `
-    <tr>
-      <td>${esc(d.name)}</td>
-      ${dateCell(d.cdlExpiry, d.cdlDays, 30)}
-      ${dateCell(d.medCardExpiry, d.medDays, 30)}
-      ${agoCell(d.mvrDays, 365)}
-      ${agoCell(d.clearinghouseDays, 365)}
-    </tr>`,
-    )
-    .join('');
-
-  $('#panel-drivers').innerHTML = `
+  const table = report.drivers.length
+    ? `
     <div class="table-wrap">
       <table>
         <thead>
-          <tr><th>Driver</th><th>CDL</th><th>Medical card</th><th>Last MVR</th><th>Clearinghouse</th></tr>
+          <tr><th>Driver</th><th>CDL</th><th>Medical card</th><th>Last MVR</th><th>Clearinghouse</th><th></th></tr>
         </thead>
-        <tbody>${rows}</tbody>
+        <tbody>${report.drivers
+          .map(
+            (d) => `
+          <tr>
+            <td>${esc(d.name)}</td>
+            ${dateCell(d.cdlExpiry, d.cdlDays, 30)}
+            ${dateCell(d.medCardExpiry, d.medDays, 30)}
+            ${agoCell(d.mvrDays, 365)}
+            ${agoCell(d.clearinghouseDays, 365)}
+            <td class="actions-cell"><button class="btn ghost tiny" type="button" data-driver-id="${esc(d.id)}">Remove</button></td>
+          </tr>`,
+          )
+          .join('')}</tbody>
       </table>
-    </div>
-    <p class="muted" style="font-size:13px">Dates only. Rigdue does not store licence numbers or test results.</p>`;
+    </div>`
+    : '<div class="empty">No drivers tracked for this carrier. Driver qualification files are the most common audit finding.</div>';
+
+  $('#panel-drivers').innerHTML =
+    table +
+    `
+    <form id="driver-form" class="records-form driver-form" autocomplete="off">
+      <h3 class="form-title">Add a driver</h3>
+      <div class="form-grid">
+        ${textField('Driver name', 'name', '', 80)}
+        ${dateField('CDL expiry', 'cdlExpiry')}
+        ${dateField('DOT medical card expiry', 'medCardExpiry')}
+        ${dateField('Last MVR review', 'mvrDate')}
+        ${dateField('Last Clearinghouse query', 'clearinghouseQueryDate')}
+      </div>
+      <div class="records-actions">
+        <button class="btn primary" type="submit">Add driver</button>
+        <p class="form-error" id="driver-error" hidden></p>
+      </div>
+      <p class="muted small">Dates only. Rigdue does not store licence numbers or test results.</p>
+    </form>`;
+
+  wireDriverForm();
+
+  document.querySelectorAll('[data-driver-id]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('Remove this driver and their dates?')) return;
+      try {
+        const res = await fetch(
+          '/api/carrier/' + encodeURIComponent(state.report.dot) + '/drivers/' + encodeURIComponent(btn.dataset.driverId),
+          { method: 'DELETE' },
+        );
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error || 'Could not remove the driver.');
+        renderReport(body, { scroll: false });
+        selectTab('drivers');
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+}
+
+function dateCell(iso, days, warn) {
+  if (!iso) return '<td class="num">—</td>';
+  const cls = days < 0 ? 'late' : days <= warn ? 'soon' : 'ok';
+  return `<td class="num"><span class="pill ${cls}">${days < 0 ? dayLabel(days) : fmtDate(iso)}</span></td>`;
+}
+
+function agoCell(daysLeft, limit) {
+  if (daysLeft === null || daysLeft === undefined) return '<td class="num">—</td>';
+  const ago = Math.abs(daysLeft);
+  const cls = ago > limit ? 'late' : ago > limit - 30 ? 'soon' : 'ok';
+  return `<td class="num"><span class="pill ${cls}">${ago}d ago</span></td>`;
+}
+
+function wireDriverForm() {
+  const form = $('#driver-form');
+  if (!form) return;
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const errorEl = $('#driver-error');
+    errorEl.hidden = true;
+    const data = new FormData(form);
+
+    const payload = {
+      name: data.get('name') || '',
+      cdlExpiry: data.get('cdlExpiry') || null,
+      medCardExpiry: data.get('medCardExpiry') || null,
+      mvrDate: data.get('mvrDate') || null,
+      clearinghouseQueryDate: data.get('clearinghouseQueryDate') || null,
+    };
+
+    try {
+      const res = await fetch('/api/carrier/' + encodeURIComponent(state.report.dot) + '/drivers', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || 'Could not add the driver.');
+      renderReport(body, { scroll: false });
+      selectTab('drivers');
+    } catch (err) {
+      errorEl.textContent = err.message;
+      errorEl.hidden = false;
+    }
+  });
 }
 
 function renderSafetyStrip(report) {
@@ -261,12 +427,7 @@ async function loadReport(dot) {
 
 function wireTabs() {
   document.querySelectorAll('.tab').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
-      document.querySelectorAll('.panel').forEach((p) => {
-        p.hidden = p.dataset.panel !== tab.dataset.tab;
-      });
-    });
+    tab.addEventListener('click', () => selectTab(tab.dataset.tab));
   });
 }
 
@@ -291,6 +452,43 @@ async function loadChips() {
   } catch {
     $('#chips').innerHTML = '';
   }
+}
+
+function wireContactForm() {
+  const form = $('#contact-form');
+  if (!form) return;
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const status = $('#contact-status');
+    const errorEl = $('#contact-error');
+    status.textContent = '';
+    errorEl.hidden = true;
+    const data = new FormData(form);
+
+    try {
+      const res = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: data.get('name') || '',
+          email: data.get('email') || '',
+          dot: data.get('dot') || '',
+          message: data.get('message') || '',
+          website: data.get('website') || '',
+        }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || 'Could not send the message.');
+      form.reset();
+      status.textContent = body.emailed
+        ? 'Message sent. We read every one and reply to the address you gave.'
+        : 'Message saved. Email delivery is not configured yet, so it will be picked up from the database.';
+    } catch (err) {
+      errorEl.textContent = err.message;
+      errorEl.hidden = false;
+    }
+  });
 }
 
 $('#lookup').addEventListener('submit', (event) => {
@@ -348,4 +546,5 @@ function wireNav() {
 
 wireTabs();
 wireNav();
+wireContactForm();
 loadChips();
