@@ -63,7 +63,7 @@ With no zone in the account, the Worker is published on the account's `workers.d
 https://rigdue.<your-subdomain>.workers.dev
 ```
 
-The current deployment uses the subdomain `hossam-8200`.
+The current deployment uses the subdomain `hossam-8200`: https://rigdue.hossam-8200.workers.dev
 
 If the account has never used Workers, register the subdomain once in the dashboard (Workers & Pages →
 your subdomain). A custom domain needs a zone in the same account first; then it is attached with
