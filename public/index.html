@@ -67,12 +67,14 @@
           <nav class="tabs" role="tablist" aria-label="Report sections">
             <button class="tab" role="tab" data-tab="overview" aria-selected="true">Gaps</button>
             <button class="tab" role="tab" data-tab="calendar" aria-selected="false">12-month calendar</button>
+            <button class="tab" role="tab" data-tab="records" aria-selected="false">Your records</button>
             <button class="tab" role="tab" data-tab="drivers" aria-selected="false">Drivers</button>
             <button class="tab" role="tab" data-tab="csa" aria-selected="false">Safety (CSA)</button>
           </nav>
 
           <div class="panel" data-panel="overview" id="panel-overview"></div>
           <div class="panel" data-panel="calendar" id="panel-calendar" hidden></div>
+          <div class="panel" data-panel="records" id="panel-records" hidden></div>
           <div class="panel" data-panel="drivers" id="panel-drivers" hidden></div>
           <div class="panel" data-panel="csa" id="panel-csa" hidden></div>
 
@@ -89,6 +91,10 @@
             process agent, liability insurance filings, the MCS-150 update, UCR and IRP registration, the new-entrant
             audit window, CDL and medical certificates, the annual MVR review, Clearinghouse annual queries, random
             testing rates, and each of the seven CSA BASICs against the intervention threshold.
+          </p>
+          <p>
+            Five of those dates are not published anywhere: insurance expiry, UCR year, IRP year, BOC-3 and driver
+            documents. Enter them once under <b>Your records</b> and they are scored and calendared like any other check.
           </p>
           <p class="muted">
             Every item cites its source. Nothing here is legal advice, and Rigdue is not affiliated with or endorsed
@@ -141,9 +147,9 @@
               <p>Every USDOT number resolves to a real record from the FMCSA public census file and the SAFER snapshot, and the lookup is kept so your carrier list builds itself.</p>
             </article>
             <article class="roadmap-item">
-              <span class="phase">Next</span>
-              <h3>Insurance, UCR and BOC-3 entry</h3>
-              <p>Those three filings are not in any public FMCSA feed, so the report asks you to confirm them. A short form will record the BMC-91 expiry, UCR year and process agent once per carrier.</p>
+              <span class="phase">Now</span>
+              <h3>Your records: insurance, UCR, IRP, BOC-3</h3>
+              <p>The dates no public FMCSA feed carries are entered once per carrier under <b>Your records</b> — BMC-91 expiry, UCR and IRP years, BOC-3 and authority grant date — and driver CDL, medical card, MVR and Clearinghouse dates per driver.</p>
             </article>
             <article class="roadmap-item">
               <span class="phase">Next</span>
@@ -245,13 +251,44 @@
           </ul>
         </section>
 
-        <section class="about-section">
+        <section class="about-section" id="contact">
           <h2>Talk to us</h2>
           <p>
-            A rule that looks wrong, a deadline we are missing, or a fleet size we do not handle yet — open an issue on
-            the repository and it gets read.
+            A rule that looks wrong, a deadline we are missing, or a fleet size we do not handle yet — send it here and
+            it reaches us directly.
           </p>
-          <p><a class="text-link" href="https://github.com/hossam8200/rigdue/issues" rel="noopener">github.com/hossam8200/rigdue</a></p>
+          <form id="contact-form" class="records-form contact-form" autocomplete="off">
+            <div class="form-grid">
+              <label class="field">
+                <span class="field-label">Your name</span>
+                <input type="text" name="name" maxlength="80" required />
+              </label>
+              <label class="field">
+                <span class="field-label">Email</span>
+                <input type="email" name="email" maxlength="120" required />
+              </label>
+              <label class="field">
+                <span class="field-label">USDOT number (optional)</span>
+                <input type="text" name="dot" inputmode="numeric" maxlength="10" />
+              </label>
+            </div>
+            <label class="field field-wide">
+              <span class="field-label">Message</span>
+              <textarea name="message" rows="5" maxlength="2000" required></textarea>
+            </label>
+            <label class="hp" aria-hidden="true">
+              <span>Website</span>
+              <input type="text" name="website" tabindex="-1" autocomplete="off" />
+            </label>
+            <div class="records-actions">
+              <button class="btn primary" type="submit">Send message</button>
+              <span class="muted small" id="contact-status" role="status"></span>
+              <p class="form-error" id="contact-error" hidden></p>
+            </div>
+          </form>
+          <p class="muted small">
+            Prefer GitHub? <a class="text-link" href="https://github.com/hossam8200/rigdue/issues" rel="noopener">Open an issue</a>.
+          </p>
         </section>
 
         <div class="actions">
