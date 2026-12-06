@@ -17,8 +17,8 @@ concrete next step.
 | --- | --- |
 | Stage | Working prototype, deployed |
 | Live (own Cloudflare account) | https://rigdue.hossam-8200.workers.dev |
-| Freebuff Sites (original build) | https://truckfile-89m0sp.freebuff.site |
-| Preview | https://truckfile-89m0sp-preview.freebuff.site |
+| Freebuff Sites (original build) | `truckfile-89m0sp` — unpublished 2026-12-06 |
+| Preview | `truckfile-89m0sp-preview` — unpublished 2026-12-06 |
 | Runtime | Cloudflare Workers (ES modules) + D1 + static assets |
 | Live FMCSA data | On by default, keyless: DOT open-data census feed + the SAFER company snapshot (`FMCSA_WEBKEY` optional enrichment) |
 | Carrier records | Real FMCSA records only. No demo carriers are seeded; every stored carrier came from a lookup |
@@ -62,6 +62,10 @@ shim, and falls back to an in-memory store when no D1 binding is present.
 | `DELETE` | `/api/carrier/:dot/drivers/:id` | remove a driver and their dates |
 | `POST` | `/api/contact` | contact-form submission; saved in `messages`, emailed through Resend when `RESEND_API_KEY` is set |
 
+The three endpoints that write carrier records — `PUT profile`, `POST drivers`, `DELETE drivers/:id` — require the
+`x-rigdue-code` header set to the deployment's `EDIT_CODE`. Without a matching code they answer 401, and while no
+code is configured at all they answer 503. Reads stay public.
+
 ```bash
 curl -s localhost:3002/api/health
 curl -s localhost:3002/api/report/264184 | head -40
@@ -78,6 +82,8 @@ Bindings:
   into them; demo rows from earlier builds are deleted once on startup. Without D1 the app keeps carriers in memory.
 - **`FMCSA_WEBKEY`** — optional secret, not required. Unknown USDOT numbers are resolved live from the FMCSA
   public census feed; when this secret is set, the QCMobile API is tried first and the public feed is the fallback.
+- **`EDIT_CODE`** — the code that opens writes (records and drivers). Set as a Worker secret; the interface offers
+  an edit-code field and remembers it in that browser. Unset means every write is refused, so set it before use.
 - **`RESEND_API_KEY`** — optional secret. When set, `POST /api/contact` emails each submission to
   `hossam.8200@gmail.com` through Resend; without it the message is still saved in D1 and the form says so.
   `CONTACT_TO` and `CONTACT_FROM` override the defaults if the mailbox or verified sender changes.
@@ -115,7 +121,7 @@ first lookup and then stored:
    months of reportable crashes (fatal, injury, tow-away).
 
 Neither source carries insurance filings (BMC-91/91X), UCR registration year, the BOC-3 filing, authority grant
-dates, CSA BASIC percentiles or driver qualification dates. Those are reported as **unverified** rather than
+dates, CSA BASIC percentiles or driver qualification dates. Those are reported as **not confirmed** rather than
 guessed, and a record missing them is capped at 79 / *Needs attention*, so it can never be graded *Ready* on
 incomplete evidence. `FMCSA_WEBKEY`, when set, adds the QCMobile developer API ahead of the public feed.
 

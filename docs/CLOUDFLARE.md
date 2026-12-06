@@ -10,7 +10,7 @@ this file is both the record of that migration and the runbook for repeating it.
 | Account ID | `e6a8cd520f751f09b304c5b3d6a85fe3` |
 | D1 database | `rigdue` — `64140f65-549d-4bd4-baf7-3b06f8ef615c` (region WNAM) |
 | Tables | `carriers`, `drivers`, `basics`, `profiles`, `messages` — created on the first request |
-| Deployed | 2026-12-03, verified: health `d1`/`safer`, `/api/report/264184` (score 75, 24,154 inspections, 701 crashes), `/api/report/3874928` (79), `/api/carriers`, page + assets |
+| Deployed | 2026-12-03, then 2026-12-06 with the edit code; verified: health `d1`/`safer`, `/api/report/264184` (score 75, 24,154 inspections, 701 crashes), `/api/report/3874928` (79), `/api/carriers`, page + assets, and writes refused without a code |
 
 Everything is already in the repository: `wrangler.jsonc` (Worker + assets + D1 binding), `worker/schema.sql`
 (the D1 tables) and the Worker itself, unchanged. The configuration has been run through `wrangler dev` in
@@ -33,10 +33,11 @@ Token permissions, all on that one account:
 
 No zone/DNS permission is needed unless you later attach a custom domain.
 
-One further secret is optional and unrelated to the deploy:
+Two further secrets are set on the Worker itself, independent of the deploy token:
 
 | Name | What it does |
 | --- | --- |
+| `EDIT_CODE` | the code the interface sends as `x-rigdue-code` to save records and drivers. Without it every write answers 503; with it, a wrong code answers 401. Add it in the dashboard (Workers → rigdue → Settings → Variables and Secrets → Add, type Secret) or with `npx wrangler secret put EDIT_CODE`. |
 | `RESEND_API_KEY` | enables email delivery for the contact form (`POST /api/contact`). Without it, submissions are still saved in D1 and the form says delivery is not configured. |
 
 Set it with `npx wrangler secret put RESEND_API_KEY` (value pasted at the prompt, never in a file). The Worker sends
@@ -53,7 +54,8 @@ verified; verify a domain and set `CONTACT_FROM` once a branded sender is wanted
    Worker creates them on its first request anyway.
 5. `npx wrangler@4 deploy` — uploads the four worker modules, `public/` as static assets, and attaches `DB`.
 6. Verify on the deployed URL: `/api/health` says `store: "d1"`, a real lookup (`/api/report/264184`) returns
-   the SAFER fields, `/api/carriers` lists it afterwards, `/` and `/assets` return 200.
+   the SAFER fields, `/api/carriers` lists it afterwards, `/` and `/assets` return 200, and a `PUT` without the
+   edit code answers 503 until `EDIT_CODE` is set.
 
 ## URL
 
@@ -78,4 +80,6 @@ neither.
 
 ## Going back
 
-The Freebuff deployment is untouched by this migration and keeps serving until you ask for it to be unpublished.
+Both Freebuff environments (`truckfile-89m0sp` and its preview) were unpublished on 2026-12-06, so this Worker is
+the only Rigdue on the internet. The site and its data still exist in Freebuff Sites and can be republished from
+there if it is ever needed.

@@ -15,10 +15,10 @@ Severity meanings:
 | # | Check | Fires when | Severity | Due date | Source |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Operating authority active | `authority_status !== "active"` | critical | — | FMCSA Licensing & Insurance |
-| 2 | BOC-3 process agent on file | the carrier recorded `boc3_filed = "no"` (unknown is unverified, not a finding) | critical | — | 49 CFR Part 366 |
+| 2 | BOC-3 process agent on file | the carrier recorded `boc3_filed = "no"` (unknown is not confirmed, not a finding) | critical | — | 49 CFR Part 366 |
 | 3 | Liability insurance filing | BMC-91/91X expiry within 30 days, or already lapsed | critical if lapsed, warning within 30 days | `insurance_expiry` | FMCSA L&I (BMC-91/91X) |
 | 4 | MCS-150 update | due within 120 days, or overdue — 18 months from authority grant for a new entrant, otherwise 24 months from the last update | critical if overdue, warning within 45 days | computed | 49 CFR 390.19 |
-| 5 | UCR registration | `ucr_year` is before the current year (a missing year is unverified, not a finding) | critical | 1 January | Unified Carrier Registration Plan |
+| 5 | UCR registration | `ucr_year` is before the current year (a missing year is not confirmed, not a finding) | critical | 1 January | Unified Carrier Registration Plan |
 | 6 | IRP apportioned registration | `irp_year` before the current year | warning | 31 January | International Registration Plan |
 
 ## Safety windows
@@ -49,7 +49,8 @@ Alcohol, Vehicle Maintenance, Hazardous Materials Compliance and the Crash Indic
 
 When a lookup leaves fields that no public FMCSA source publishes — insurance filing and expiry, UCR year,
 BOC-3, authority grant date, CSA percentiles, driver qualification dates — the report adds one warning item
-that lists exactly what to confirm. It is not counted among the twenty-two checks.
+that lists exactly what to confirm. It is not counted among the twenty-two checks, and its wording says these
+items are not confirmed rather than treating them as findings.
 
 ## Why each item carries three fields
 
@@ -64,9 +65,10 @@ that lists exactly what to confirm. It is not counted among the twenty-two check
 FMCSA publishes none of these, so they can only come from the carrier: insurance filing and expiry, UCR year,
 IRP year, BOC-3 status, authority grant date, and every driver qualification date. They are stored in the
 `profiles` and `drivers` tables — never in `carriers`, so a fresh lookup cannot overwrite them — and entered
-under **Your records** on the report.
+under **Your records** on the report. Writing them requires the deployment's `EDIT_CODE` as the
+`x-rigdue-code` header; reads need nothing.
 
-Anything still missing at report time becomes one warning, *"Confirm N items from your own records"*, and the
+Anything still missing at report time becomes one warning, *"N items not confirmed by you yet"*, and the
 list of what is missing is returned as `unverified`:
 
 ```
