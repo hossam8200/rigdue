@@ -25,16 +25,22 @@ decision: the fields below are enough to compute every deadline, and nothing bel
 | `safety_rating` | TEXT | `None`, `Satisfactory`, `Conditional`, `Unsatisfactory` |
 | `irp_year` | INTEGER | apportioned registration year |
 | `random_pool_pct` | INTEGER | share of drivers covered by the random pool this year |
-| `source` | TEXT | which live source wrote the row: `fmcsa-public`, `safer`, `qc-mobile` |
+| `source` | TEXT | which live source wrote the row: `fmcsa-public`, `safer`, `qc-mobile`, `motus` |
 | `entity_type` | TEXT | SAFER entity type, e.g. `CARRIER/SHIPPER/CARGO TANK/BROKER` |
 | `mc_number` | TEXT | `MC-`/`MX-`/`FF-` number from SAFER |
 | `out_of_service_date` | TEXT | date of an out-of-service order, null when none |
 | `safety_json` | TEXT | SAFER 24-month inspection and crash counts (see below) |
+| `motus_json` | TEXT | MOTUS filings: coverage on file vs required, BOC-3 agent, grant date, orders (see below) |
 | `checked_at` | TEXT | ISO timestamp of the last FMCSA lookup |
 
 `safety_json` holds the SAFER snapshot counts: `inspectionsTotal`, `vehicleInspections`, `driverInspections`,
 `hazmatInspections`, `vehicleOos`, `driverOos`, `hazmatOos`, `crashesFatal`, `crashesInjury`, `crashesTow`,
 `crashesTotal`, `windowEnd` and `driverCount`.
+
+`motus_json` holds the MOTUS result: `authorityStatus`, `authorityTypes`, `legalName`, `state`,
+`requiredCoverage` (the minimum the authority requires), `coverageOnFile` (the BIPD on file), `granted`, `boc3`
+(`agent`, `city`, `state`), `orders` (`type`, `served`, `effective`), `insurer`, `policyEffective` and
+`checkedAt`.
 
 `ucr_year`, `insurance_expiry`, `insurance_carrier`, `boc3_on_file` and `irp_year` are legacy columns from the
 first build. The report reads those values from `profiles`, which is what the carrier's own entry writes; the
@@ -95,7 +101,7 @@ or a deployment without `RESEND_API_KEY`.
 | `inspections` | INTEGER | inspections in the measurement period |
 
 Schema creation and column migrations run on the first request (`ensureSchema`): `CREATE TABLE IF NOT EXISTS`
-followed by `ALTER TABLE carriers ADD COLUMN` for the six columns added after the first release. Rows written by
+followed by `ALTER TABLE carriers ADD COLUMN` for the seven columns added after the first release. Rows written by
 an earlier build that carried the three demo carriers have no `source`, and are deleted once on startup so only
 looked-up carriers remain. Every lookup is upserted on `dot`, so re-checking a carrier refreshes its row.
 
@@ -121,8 +127,8 @@ no driver files and no BASIC percentiles, and the report says so.
 - Fields used: legal name, physical state, `status_code` and `docket1_status_code` (authority status), `docket1prefix`,
   `power_units`, `mcs150_date`, `safety_rating`.
 - Fields it does **not** carry are returned as `partial` and surfaced in the report as one "could not be checked
-  automatically" item: insurance filing and expiry, UCR year, BOC-3, authority grant date, CSA percentiles and
-  driver qualification dates.
+  automatically" item: the insurance renewal date, UCR year, CSA percentiles and driver qualification dates.
+  MOTUS supplies the filing, the BOC-3 agent and the grant date (see 0c).
 
 ### 0b. SAFER company snapshot (default, no credentials)
 
@@ -133,11 +139,40 @@ no driver files and no BASIC percentiles, and the report says so.
   driver count, and 24 months of roadside inspections and reportable crashes with out-of-service counts.
 - If a USDOT number is not in the census file yet but is in SAFER (a very new registration), the SAFER record is
   used on its own with `source: "safer"`.
-- The FMCSA Licensing & Insurance page (`li-public.fmcsa.dot.gov`) sits behind a challenge question, and the
-  `n46a-mfgy` Socrata view refuses tabular access, so insurance, UCR, IRP and BOC-3 have no automated source;
-  they are captured from the carrier in `profiles` instead.
-- Until the carrier enters those dates and its drivers, the report says which items are unverified and is capped
-  at 79 (*Needs attention*) rather than ever showing *Ready* on incomplete evidence.
+- The legacy Licensing & Insurance page (`li-public.fmcsa.dot.gov`) sits behind a challenge question and was
+  frozen on 14 May 2026; it is not read. MOTUS, its replacement, is read instead (see 0c).
+- Until the carrier enters the remaining dates and its drivers, the report says which items are unverified and is
+  capped at 79 (*Needs attention*) rather than ever showing *Ready* on incomplete evidence.
+
+### 0c. MOTUS (default, no credentials)
+
+FMCSA froze Licensing & Insurance on **14 May 2026** and moved registration, insurance filings, BOC-3 and
+authority actions to **MOTUS**. FMCSA publishes MOTUS on the same open-data portal as a family of Socrata tables,
+so they answer by USDOT number with no key and no account. `worker/motus.js` reads five of them in parallel:
+
+| Dataset | ID | What is read |
+| --- | --- | --- |
+| Motus Carrier – All With History | `inys-ebih` | `op_auth_type`, `op_auth_status`, `min_cov_amount` (coverage required), `bipd_file` (coverage on file), legal name, state |
+| Motus AuthHist – All With History | `yu5v-wbh6` | `reason` and `status_change_date`, for the authority grant date |
+| Motus RevokeSuspend – All With History | `wb4f-neki` | `order1_type_desc`, `order1_serve_date`, `order1_effective_date` |
+| Motus BOC3 – All With History | `6snj-ed7q` | `co_name`, `city`, `state_code` of the process agent |
+| Motus Insur | `x96h-evps` | `insurance_company_name`, `effective_date` of a current filing, when present |
+
+Notes that matter when reading the result:
+
+- The **active** tables (`nakq-58th`, `x96h-evps`, `mhr5-hjyc`) only hold the few hundred registrations processed
+  since MOTUS went live. The `- All With History` siblings are the full population and are what is queried.
+- A carrier holds one row per authority type, so coverage required is the **maximum** `min_cov_amount` across its
+  rows and coverage on file the maximum `bipd_file`. A broker row carries a bond figure, not a BIPD, which is why
+  the maximum is used rather than the first row.
+- MOTUS publishes an effective date for a filing but **no expiry date**. The renewal date stays the carrier's own
+  entry; the report never derives it.
+- The merged result is stored in `motus_json` and overrides SAFER for authority status and grant date, because
+  MOTUS is the system FMCSA enforces from today.
+- Socrata throttles by address and a Worker shares its egress address with every other tenant, so both adapters
+  retry a 429 once after 400 ms.
+- A carrier stored before this source existed is refreshed once (at most hourly) so the filings appear without a
+  manual re-lookup.
 
 ### 1. QCMobile API (optional enrichment)
 
@@ -151,14 +186,23 @@ Tried first, and only when `FMCSA_WEBKEY` is set. The public feed above is the f
 - Requests are made server-side only; the key never reaches the browser.
 
 Fields QCMobile does **not** provide, and which therefore stay null on a live lookup: insurance expiry, UCR
-year, IRP year, authority grant date, random pool coverage. When it answers, SAFER still supplies the crash and
-inspection counts, so both tiers are merged before the report is built.
+year, IRP year, random pool coverage. When it answers, SAFER still supplies the crash and inspection counts, so
+both tiers are merged before the report is built.
 
 ### 2. Open data (bulk)
 
 Public datasets at <https://data.transportation.gov> — carrier census, operating authority, SMS results and the
 daily crash file. These are the right source for anything that needs to be refreshed in bulk rather than looked
 up one carrier at a time, and are the intended basis for the planned nightly sync.
+
+### 3. Diesel price (EIA)
+
+- `worker/fuel.js` reads series `EMD_EPD2D_PTE_NUS_DPG` — U.S. weekly No. 2 diesel retail price, dollars per gallon.
+- With `EIA_API_KEY` set it uses the v2 API; without one it reads the public weekly page
+  `eia.gov/dnav/pet/hist/LeafHandler.ashx?n=PET&s=EMD_EPD2D_PTE_NUS_DPG&f=W` and takes the newest date/value pair.
+- Cached for six hours per isolate. A price older than ten days is returned with `stale: true`.
+- Only the price is used, and only in the cost-per-mile panel: MPG, monthly miles and every non-fuel cost stay the
+  carrier's own numbers, entered in the browser and never sent to the server.
 
 ## Terms and attribution
 
