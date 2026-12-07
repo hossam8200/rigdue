@@ -1,6 +1,7 @@
 import { getStore } from './store.js';
 import { buildReport } from './rules.js';
 import { fetchCarrierFromFmcsa } from './fmcsa.js';
+import { fetchDieselPrice } from './fuel.js';
 
 const JSON_HEADERS = {
   'content-type': 'application/json; charset=utf-8',
@@ -52,20 +53,30 @@ async function readJson(request) {
 }
 
 // Look the carrier up from FMCSA the first time it is seen, then serve it from the store.
+// A record stored before MOTUS was read has no filings, so it is refreshed once rather
+// than shown without them; the hour guard keeps that refresh from repeating on every view
+// for the carriers MOTUS genuinely has no record of.
+const MOTUS_BACKFILL_MS = 60 * 60 * 1000;
+
 async function loadCarrier(store, dot, env) {
   const existing = await store.getCarrier(dot);
-  if (existing) return existing;
+  if (existing) {
+    const checkedAt = existing.carrier.checked_at ? Date.parse(existing.carrier.checked_at) : 0;
+    const worthRefreshing = !existing.carrier.motus && Date.now() - (Number.isFinite(checkedAt) ? checkedAt : 0) > MOTUS_BACKFILL_MS;
+    if (!worthRefreshing) return existing;
+  }
 
   const record = await fetchCarrierFromFmcsa(dot, env);
-  if (!record) return null;
+  if (!record) return existing || null;
   if (store.saveCarrier) {
     try {
       await store.saveCarrier(record);
     } catch (error) {
       console.error('Could not save carrier', dot, error && error.message);
+      return existing || null;
     }
   }
-  return store.getCarrier(dot);
+  return (await store.getCarrier(dot)) || existing || null;
 }
 
 function shapeReport(record) {
@@ -302,7 +313,15 @@ async function handleApi(request, env, url) {
       fmcsa: true,
       fmcsaSource: env.FMCSA_WEBKEY ? 'qc-mobile' : 'fmcsa-public',
       safer: true,
+      motus: true,
+      fuel: 'eia',
     });
+  }
+
+  // Weekly U.S. diesel price, used by the cost-per-mile panel. Cached in the isolate.
+  if (path === '/api/fuel' && request.method === 'GET') {
+    const diesel = await fetchDieselPrice(env);
+    return json({ diesel });
   }
 
   if (path === '/api/contact') return handleContact(request, env);
