@@ -14,8 +14,15 @@
 //    developer API is tried first because it also returns docket detail. Requires a
 //    Login.gov developer account: https://mobile.fmcsa.dot.gov/QCDevsite/docs/qcApi
 //
-// None of the three expose insurance filings, UCR registration or the BOC-3 filing, so
-// live records carry a `partial` list and the report says plainly what to confirm.
+// 4. MOTUS (always on, no credentials). FMCSA froze the legacy Licensing & Insurance
+//    system on 14 May 2026 and registration, authority and insurance filings now live in
+//    MOTUS, which FMCSA publishes as Socrata tables on the same open-data portal. It is
+//    queried in motus.js and supplies the insurance on file, the required minimum, the
+//    BOC-3 agent and the authority grant date. What no feed carries — the insurance
+//    renewal date, UCR, CSA percentiles and driver dates — stays in `partial`, and the
+//    report says plainly what to confirm.
+
+import { fetchMotusFilings, applyMotus, motusOnlyRecord } from './motus.js';
 
 const QC_ENDPOINT = 'https://mobile.fmcsa.dot.gov/qc/services/carriers';
 const CENSUS_ENDPOINT = 'https://data.transportation.gov/resource/az4n-8mr2.json';
@@ -26,10 +33,8 @@ const SAFETY_RATINGS = { S: 'Satisfactory', C: 'Conditional', U: 'Unsatisfactory
 
 // Fields no public FMCSA source carries. Shown to the client as "confirm this".
 export const LIVE_GAPS = [
-  'insurance filing and expiry (BMC-91/91X)',
+  'insurance renewal date (the filing is published, the expiry is not)',
   'UCR registration year',
-  'BOC-3 process agent',
-  'authority grant date',
   'CSA BASIC percentiles',
   'driver qualification dates',
 ];
@@ -325,10 +330,17 @@ async function request(url, timeoutMs = 12000, accept = 'application/json') {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(url, {
-      headers: { accept, 'user-agent': USER_AGENT },
-      signal: controller.signal,
-    });
+    // Socrata throttles shared egress addresses, and a Worker shares its address with
+    // every other tenant. One short retry clears most 429s without a key.
+    let response;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      response = await fetch(url, {
+        headers: { accept, 'user-agent': USER_AGENT },
+        signal: controller.signal,
+      });
+      if (response.status !== 429) break;
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
     if (!response.ok) {
       console.error('FMCSA lookup returned', response.status, 'for', url.split('?')[0]);
       return null;
@@ -391,7 +403,15 @@ async function fromPublicData(dot) {
 }
 
 export async function fetchCarrierFromFmcsa(dot, env) {
+  // MOTUS runs alongside the census/SAFER lookup rather than after it, so the whole
+  // record still resolves in about one round trip.
+  const motusPromise = fetchMotusFilings(dot);
   const viaQc = await fromQcMobile(dot, env);
-  if (viaQc) return viaQc;
-  return fromPublicData(dot);
+  const motus = await motusPromise;
+
+  const base = viaQc || (await fromPublicData(dot));
+  if (base) return applyMotus(base, motus);
+
+  // A registration can reach MOTUS before the census file is rebuilt.
+  return motusOnlyRecord(dot, motus);
 }
