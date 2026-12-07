@@ -50,6 +50,11 @@ export const BASICS = [
 
 const SEVERITY_WEIGHT = { critical: 16, warning: 7, info: 2 };
 
+function usd(value) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return 'an amount FMCSA does not publish';
+  return '$' + Number(value).toLocaleString('en-US', { maximumFractionDigits: 0 });
+}
+
 function startOfDay(d) {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 }
@@ -84,16 +89,19 @@ export function buildReport({ carrier: rawCarrier, drivers = [], basics = [], pr
     insurance_carrier: (profile && profile.insurance_carrier) || rawCarrier.insurance_carrier || null,
     ucr_year: profile && profile.ucr_year != null ? profile.ucr_year : rawCarrier.ucr_year ?? null,
     irp_year: profile && profile.irp_year != null ? profile.irp_year : rawCarrier.irp_year ?? null,
-    authority_granted: (profile && profile.authority_granted) || rawCarrier.authority_granted || null,
-    boc3_filed: (profile && profile.boc3_filed) || null,
-    boc3_agent: (profile && profile.boc3_agent) || null,
+    authority_granted:
+      (profile && profile.authority_granted) || rawCarrier.authority_granted || (rawCarrier.motus && rawCarrier.motus.granted) || null,
+    // MOTUS publishes these, so they only count as missing when MOTUS has no record.
+    boc3_filed: (profile && profile.boc3_filed) || (rawCarrier.motus && rawCarrier.motus.boc3 ? 'yes' : null),
+    boc3_agent: (profile && profile.boc3_agent) || (rawCarrier.motus && rawCarrier.motus.boc3 && rawCarrier.motus.boc3.agent) || null,
   };
+  const motus = rawCarrier.motus || null;
 
   // Missing evidence, not missing compliance: each item here keeps the score capped.
   // CSA BASIC percentiles are permanently unavailable to anonymous queries, so they are
   // reported in the Safety tab as "no data" instead of holding the whole score down.
   const unverified = [];
-  if (!carrier.insurance_expiry) unverified.push('insurance filing and expiry (BMC-91/91X)');
+  if (!carrier.insurance_expiry) unverified.push('insurance renewal date (BMC-91/91X)');
   if (carrier.ucr_year == null) unverified.push('UCR registration year');
   if (carrier.irp_year == null) unverified.push('IRP registration year');
   if (!carrier.boc3_filed) unverified.push('BOC-3 process agent');
@@ -179,6 +187,45 @@ export function buildReport({ carrier: rawCarrier, drivers = [], basics = [], pr
         d < 0
           ? 'Call the insurer today and ask them to file the certificate; then confirm it shows on L&I.'
           : 'Ask the insurer to file the renewal certificate at least two weeks before the expiry date.',
+    });
+  }
+
+  // 2b. What MOTUS publishes about the filing itself -------------------------
+  // FMCSA froze L&I on 14 May 2026 and moved filings to MOTUS. The filing amount is
+  // published, so a filing below the minimum for the authority is a real critical item,
+  // not an unknown.
+  if (motus && motus.coverageOnFile && motus.requiredCoverage && motus.coverageOnFile < motus.requiredCoverage) {
+    push({
+      key: 'underinsured',
+      area: 'Insurance',
+      title: 'Insurance on file is below the required minimum',
+      detail:
+        'FMCSA MOTUS shows ' +
+        usd(motus.coverageOnFile) +
+        ' of liability coverage on file against ' +
+        usd(motus.requiredCoverage) +
+        ' required for this authority.',
+      why: 'A filing below the minimum does not satisfy 49 CFR 387, and FMCSA suspends the authority until an endorsed certificate is on file.',
+      severity: 'critical',
+      source: 'FMCSA MOTUS registration',
+      action: 'Ask the insurer to file an endorsement that meets ' + usd(motus.requiredCoverage) + ', then confirm the new amount on the FMCSA record before dispatching.',
+    });
+  }
+
+  if (motus && motus.orders && motus.orders.length) {
+    const first = motus.orders[0];
+    push({
+      key: 'motus_order',
+      area: 'Authority',
+      title: 'FMCSA order: ' + String(first.type || 'authority action'),
+      detail:
+        motus.orders
+          .map((o) => o.type + (o.served ? ' served ' + o.served : '') + (o.effective ? ', effective ' + o.effective : ''))
+          .join('; ') + '.',
+      why: 'A suspension or revocation notice takes effect on the date shown, and operating after it is a federal violation.',
+      severity: 'critical',
+      source: 'FMCSA MOTUS RevokeSuspend',
+      action: 'Read the order in the FMCSA portal, clear the condition it names — usually the insurance filing — and get the rescission in writing before dispatching.',
     });
   }
 
@@ -469,6 +516,7 @@ export function buildReport({ carrier: rawCarrier, drivers = [], basics = [], pr
       insuranceCarrier: carrier.insurance_carrier,
       insuranceExpiry: carrier.insurance_expiry,
       mcs150Date: carrier.mcs150_date,
+      motus: carrier.motus || null,
     },
   };
 }
