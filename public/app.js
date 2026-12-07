@@ -1,6 +1,6 @@
 const $ = (sel) => document.querySelector(sel);
 
-const state = { report: null, carriers: [] };
+const state = { report: null, carriers: [], fuel: undefined };
 
 const SEV_LABEL = { critical: 'Critical', warning: 'Warning', info: 'Upcoming' };
 
@@ -53,6 +53,48 @@ function pillClass(days) {
   if (days < 0) return 'over';
   if (days <= 30) return 'soon';
   return '';
+}
+
+function usd(value) {
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—';
+  return '$' + Number(value).toLocaleString('en-US', { maximumFractionDigits: 0 });
+}
+
+// The diesel price comes from one endpoint and changes weekly; fetch it once per page.
+let fuelRequest = null;
+async function loadFuel() {
+  if (!fuelRequest) {
+    fuelRequest = fetch('/api/fuel')
+      .then((res) => res.json())
+      .catch(() => ({ diesel: null }));
+  }
+  return fuelRequest;
+}
+
+// Cost-per-mile inputs are the carrier's own numbers, so they stay in this browser.
+const COST_KEY = 'rigdue-cost';
+
+function costPrefs() {
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(COST_KEY) || '{}');
+  } catch {
+    saved = {};
+  }
+  return {
+    diesel: Number(saved.diesel) || null,
+    mpg: Number(saved.mpg) || 6.5,
+    miles: Number(saved.miles) || 8000,
+    other: saved.other === 0 || saved.other ? Number(saved.other) : 0,
+  };
+}
+
+function saveCostPrefs(prefs) {
+  try {
+    localStorage.setItem(COST_KEY, JSON.stringify(prefs));
+  } catch {
+    /* private mode: the numbers still work for this visit */
+  }
 }
 
 function renderRing(score) {
@@ -112,6 +154,7 @@ function renderReport(report, { scroll = true } = {}) {
   renderRecords(report);
   renderDrivers(report);
   renderCsa(report);
+  renderCost(report);
 
   $('#report').hidden = false;
   if (scroll) $('#report').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -197,12 +240,72 @@ function passwordField(label, name, value) {
   return `<label class="field"><span class="field-label">${esc(label)}</span><input type="password" name="${name}" value="${esc(value || '')}" autocomplete="off" maxlength="64" /></label>`;
 }
 
+// What FMCSA publishes about the filings themselves, from MOTUS (the system that
+// replaced Licensing & Insurance in May 2026). Shown before the form so a carrier can
+// see the filing it already has next to the dates it has to add.
+function filingsBlock(report) {
+  const m = report.carrier && report.carrier.motus;
+  if (!m) return '';
+  const rows = [];
+
+  if (m.coverageOnFile) {
+    rows.push(
+      '<li><b>' +
+        usd(m.coverageOnFile) +
+        '</b> liability insurance on file' +
+        (m.requiredCoverage ? ' against ' + usd(m.requiredCoverage) + ' required' : '') +
+        (m.insurer ? ' — ' + esc(m.insurer) : '') +
+        (m.policyEffective ? ', effective ' + fmtDate(m.policyEffective) : '') +
+        '</li>',
+    );
+  } else if (m.requiredCoverage) {
+    rows.push('<li>Required minimum coverage for this authority: <b>' + usd(m.requiredCoverage) + '</b></li>');
+  }
+
+  if (m.boc3) {
+    rows.push(
+      '<li>BOC-3 process agent on file' +
+        (m.boc3.agent ? ': <b>' + esc(m.boc3.agent) + '</b>' : '') +
+        (m.boc3.city ? ' (' + esc(m.boc3.city) + (m.boc3.state ? ', ' + esc(m.boc3.state) : '') + ')' : '') +
+        '</li>',
+    );
+  }
+
+  if (m.granted) {
+    rows.push(
+      '<li>Authority granted <b>' +
+        fmtDate(m.granted) +
+        '</b>' +
+        (m.authorityTypes && m.authorityTypes.length ? ' — ' + esc(m.authorityTypes.join('; ')) : '') +
+        '</li>',
+    );
+  }
+
+  if (m.orders && m.orders.length) {
+    rows.push(
+      '<li><b>' +
+        esc(m.orders[0].type) +
+        '</b>' +
+        (m.orders[0].effective ? ' effective ' + fmtDate(m.orders[0].effective) : '') +
+        '</li>',
+    );
+  }
+
+  if (!rows.length) return '';
+  return `
+    <div class="safety-block">
+      <p class="eyebrow">What FMCSA publishes about this authority (MOTUS)</p>
+      <ul class="about-list">${rows.join('')}</ul>
+    </div>`;
+}
+
 function renderRecords(report) {
   const p = report.profile || {};
   const missing = report.unverified || [];
 
   $('#panel-records').innerHTML = `
     <form id="records-form" class="records-form" autocomplete="off">
+      ${filingsBlock(report)}
       <h3 class="form-title">Your records</h3>
       <p class="muted small form-intro">
         FMCSA does not publish these ${missing.length ? '— ' + missing.length + ' item' + (missing.length === 1 ? ' is' : 's are') + ' not confirmed yet' : ''}. Enter them from your own files and the score and calendar update immediately.
@@ -390,6 +493,87 @@ function wireDriverForm() {
       errorEl.hidden = false;
     }
   });
+}
+
+async function renderCost(report) {
+  const panel = $('#panel-cost');
+  if (!panel) return;
+
+  const prefs = costPrefs();
+  panel.innerHTML = `
+    <form class="records-form" id="cost-form" autocomplete="off">
+      <h3 class="form-title">Cost per mile on diesel</h3>
+      <p class="muted small form-intro">
+        The fuel side is priced from the national weekly average; everything else is your own number.
+        Nothing here is saved to a server — these four values stay in this browser.
+      </p>
+      <div class="form-grid">
+        <label class="field"><span class="field-label">Diesel price ($/gal)</span><input id="cost-diesel" type="number" min="0" max="15" step="0.001" value="${prefs.diesel ?? ''}" /></label>
+        <label class="field"><span class="field-label">Miles per gallon</span><input id="cost-mpg" type="number" min="1" max="15" step="0.1" value="${prefs.mpg}" /></label>
+        <label class="field"><span class="field-label">Miles per month</span><input id="cost-miles" type="number" min="0" step="100" value="${prefs.miles}" /></label>
+        <label class="field"><span class="field-label">Other cost per mile (optional)</span><input id="cost-other" type="number" min="0" step="0.01" value="${prefs.other}" /></label>
+      </div>
+      <p class="muted small">
+        “Other” is everything that is not fuel: maintenance, tyres, insurance, tolls, truck payment. Rigdue does not
+        know your numbers for those, so it will not invent them.
+      </p>
+    </form>
+    <div class="safety-block">
+      <p class="eyebrow">Your cost per mile</p>
+      <div class="safety-strip" id="cost-out"></div>
+      <p class="muted small" id="cost-source">Loading the EIA diesel price…</p>
+    </div>`;
+
+  const fuel = state.fuel === undefined ? await loadFuel() : state.fuel;
+  state.fuel = fuel;
+  const diesel = fuel && fuel.diesel;
+
+  const dieselInput = $('#cost-diesel');
+  if (dieselInput && !dieselInput.value && diesel) dieselInput.value = diesel.usdPerGallon;
+
+  const source = $('#cost-source');
+  if (source) {
+    source.innerHTML = diesel
+      ? 'U.S. weekly average from the Energy Information Administration, week of ' +
+        fmtDate(diesel.asOf) +
+        '. <a class="text-link" href="' +
+        esc(diesel.sourceUrl) +
+        '" rel="noopener" target="_blank">Source</a>. Override it with your own fuel price.'
+      : 'The EIA price is unavailable right now — enter your own diesel price above.';
+  }
+
+  const update = () => {
+    const price = Number(($('#cost-diesel') || {}).value) || 0;
+    const mpg = Number(($('#cost-mpg') || {}).value) || 0;
+    const miles = Number(($('#cost-miles') || {}).value) || 0;
+    const other = Number(($('#cost-other') || {}).value) || 0;
+
+    const fuelPerMile = price > 0 && mpg > 0 ? price / mpg : null;
+    const allIn = fuelPerMile === null ? null : fuelPerMile + other;
+    const monthly = fuelPerMile === null ? null : fuelPerMile * miles;
+
+    const cells = [
+      [price > 0 ? '$' + price.toFixed(2) : '—', 'Diesel per gallon'],
+      [fuelPerMile === null ? '—' : '$' + fuelPerMile.toFixed(2), 'Fuel per mile'],
+      [allIn === null ? '—' : '$' + allIn.toFixed(2), 'All-in per mile'],
+      [monthly === null ? '—' : '$' + Math.round(monthly).toLocaleString('en-US'), 'Fuel per month'],
+    ];
+
+    const out = $('#cost-out');
+    if (out) {
+      out.innerHTML = cells
+        .map(([value, label]) => `<div class="safety-cell"><div class="safety-n">${value}</div><div class="safety-l">${label}</div></div>`)
+        .join('');
+    }
+
+    saveCostPrefs({ diesel: price || null, mpg, miles, other });
+  };
+
+  ['#cost-diesel', '#cost-mpg', '#cost-miles', '#cost-other'].forEach((selector) => {
+    const el = $(selector);
+    if (el) el.addEventListener('input', update);
+  });
+  update();
 }
 
 function renderSafetyStrip(report) {
