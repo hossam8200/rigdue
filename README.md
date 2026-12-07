@@ -20,7 +20,7 @@ concrete next step.
 | Freebuff Sites (original build) | `truckfile-89m0sp` — unpublished 2026-12-06 |
 | Preview | `truckfile-89m0sp-preview` — unpublished 2026-12-06 |
 | Runtime | Cloudflare Workers (ES modules) + D1 + static assets |
-| Live FMCSA data | On by default, keyless: DOT open-data census feed + the SAFER company snapshot (`FMCSA_WEBKEY` optional enrichment) |
+| Live FMCSA data | On by default, keyless: DOT open-data census feed, the SAFER company snapshot and MOTUS filings (`FMCSA_WEBKEY` optional enrichment) |
 | Carrier records | Real FMCSA records only. No demo carriers are seeded; every stored carrier came from a lookup |
 
 The deployed hostname still carries the project's first working title, *truckfile*. The product name is
@@ -33,7 +33,8 @@ The deployed hostname still carries the project's first working title, *truckfil
 - **Twelve-month calendar** — every dated obligation for the next year, in the order it will hit.
 - **Your records** — the dates FMCSA never publishes (insurance expiry, UCR and IRP years, BOC-3, authority grant) plus CDL, medical card, MVR and Clearinghouse dates per driver. Entering them turns the gap list into a real expiry calendar and lifts the score cap.
 - **Driver file tracker** — CDL, DOT medical card, annual MVR and Clearinghouse annual query per driver.
-- **Safety (CSA) review** — the seven BASICs against the 65 intervention threshold.
+- **Filings from FMCSA's register** — the liability insurance actually on file against the minimum required, the BOC-3 process agent, the authority grant date and any suspension or revocation order, read from MOTUS (the system that replaced Licensing & Insurance on 14 May 2026).
+- **Cost per mile** — the national weekly diesel price from the EIA, and what that makes fuel cost per mile at the carrier's own MPG and monthly miles.
 - **Printable snapshot** — a one-page summary for a broker, insurer or new-entrant auditor.
 - **Real carrier data** — any USDOT number resolves to its FMCSA record: legal name, USDOT status, operating authority, MCS-150 date, 24 months of roadside inspections and 24 months of crashes, straight from the SAFER snapshot.
 
@@ -54,13 +55,14 @@ shim, and falls back to an in-memory store when no D1 binding is present.
 
 | Method | Path | Returns |
 | --- | --- | --- |
-| `GET` | `/api/health` | `{ ok, store: "d1" \| "memory", fmcsa: boolean, safer: boolean }` |
+| `GET` | `/api/health` | `{ ok, store: "d1" \| "memory", fmcsa: boolean, safer: boolean, motus: boolean, fuel: "eia" }` |
 | `GET` | `/api/carriers` | carriers already looked up and saved, with source and last check time |
 | `GET` | `/api/report/:dot` | the full report for one USDOT number (404 if unknown) |
 | `PUT` | `/api/carrier/:dot/profile` | save insurance expiry and carrier, UCR/IRP year, BOC-3 status and agent, authority grant date; returns the rebuilt report |
 | `POST` | `/api/carrier/:dot/drivers` | add a driver with CDL, medical card, MVR and Clearinghouse dates |
 | `DELETE` | `/api/carrier/:dot/drivers/:id` | remove a driver and their dates |
 | `POST` | `/api/contact` | contact-form submission; saved in `messages`, emailed through Resend when `RESEND_API_KEY` is set |
+| `GET` | `/api/fuel` | the weekly U.S. diesel price the cost-per-mile panel uses (EIA, cached six hours) |
 
 The three endpoints that write carrier records — `PUT profile`, `POST drivers`, `DELETE drivers/:id` — require the
 `x-rigdue-code` header set to the deployment's `EDIT_CODE`. Without a matching code they answer 401, and while no
@@ -69,11 +71,12 @@ code is configured at all they answer 503. Reads stay public.
 ```bash
 curl -s localhost:3002/api/health
 curl -s localhost:3002/api/report/264184 | head -40
+curl -s localhost:3002/api/fuel
 ```
 
 ## Deploy
 
-`deploy.json` is the Workers manifest: one ES-module entrypoint, all four worker modules listed explicitly
+`deploy.json` is the Workers manifest: one ES-module entrypoint, all six worker modules listed explicitly
 (so the relative imports resolve), and `public/` served as static assets.
 
 Bindings:
@@ -84,6 +87,8 @@ Bindings:
   public census feed; when this secret is set, the QCMobile API is tried first and the public feed is the fallback.
 - **`EDIT_CODE`** — the code that opens writes (records and drivers). Set as a Worker secret; the interface offers
   an edit-code field and remembers it in that browser. Unset means every write is refused, so set it before use.
+- **`EIA_API_KEY`** — optional secret. Without it the weekly diesel price is read from the EIA's public weekly
+  page; with a free key from <https://www.eia.gov/opendata/register.php> the same series is read from the v2 API.
 - **`RESEND_API_KEY`** — optional secret. When set, `POST /api/contact` emails each submission to
   `hossam.8200@gmail.com` through Resend; without it the message is still saved in D1 and the form says so.
   `CONTACT_TO` and `CONTACT_FROM` override the defaults if the mailbox or verified sender changes.
@@ -95,6 +100,8 @@ worker/index.js     router: /api/*, otherwise pass through to static assets
 worker/rules.js     the domain core — the twenty-two checks, scoring, calendar (pure, no I/O)
 worker/store.js     D1 + in-memory stores, schema and migrations, carrier upsert, date materialisation
 worker/fmcsa.js     live lookup: public census feed + SAFER snapshot, QCMobile when a WebKey is set
+worker/motus.js     MOTUS filings: insurance on file vs required, BOC-3 agent, grant date, orders
+worker/fuel.js      weekly U.S. diesel price: EIA v2 API when a key is set, public page otherwise
 public/             index.html, styles.css, app.js — the interface, no framework, no build
 scripts/dev.mjs     dependency-free local server
 deploy.json         Workers manifest
@@ -104,14 +111,14 @@ More detail:
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — request flow, modules, data model, decisions and trade-offs.
 - [docs/RULES.md](docs/RULES.md) — every check: trigger, severity, due date, citation, suggested action.
-- [docs/DATA.md](docs/DATA.md) — D1 schema, FMCSA open-data and SAFER sources.
+- [docs/DATA.md](docs/DATA.md) — D1 schema, FMCSA open-data, SAFER and MOTUS sources.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — what ships next and what is deliberately out of scope.
 - [docs/LEGAL-AND-SCOPE.md](docs/LEGAL-AND-SCOPE.md) — what the product may and may not do in the US market.
 - [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md) — deploying the same Worker + D1 to your own Cloudflare account.
 
 ## Data
 
-There is no sample data. Every carrier comes from two keyless public FMCSA sources, fetched in parallel on the
+There is no sample data. Every carrier comes from three keyless public FMCSA sources, fetched in parallel on the
 first lookup and then stored:
 
 1. **Company Census File** on <https://data.transportation.gov> (Socrata view `az4n-8mr2`) — legal and DBA name,
@@ -119,11 +126,20 @@ first lookup and then stored:
 2. **SAFER company snapshot** on <https://safer.fmcsa.dot.gov> — entity type, out-of-service date, operating
    authority, MC number, driver count, 24 months of roadside inspections with out-of-service counts, and 24
    months of reportable crashes (fatal, injury, tow-away).
+3. **MOTUS** on <https://data.transportation.gov> — the registration system that replaced Licensing & Insurance
+   on 14 May 2026, published as Socrata tables (`inys-ebih` carrier, `yu5v-wbh6` authority history, `wb4f-neki`
+   revocations, `6snj-ed7q` BOC-3, `x96h-evps` insurance). It supplies the liability coverage on file and the
+   minimum that authority requires, the BOC-3 process agent, the authority grant date, and any suspension or
+   revocation order.
 
-Neither source carries insurance filings (BMC-91/91X), UCR registration year, the BOC-3 filing, authority grant
-dates, CSA BASIC percentiles or driver qualification dates. Those are reported as **not confirmed** rather than
-guessed, and a record missing them is capped at 79 / *Needs attention*, so it can never be graded *Ready* on
-incomplete evidence. `FMCSA_WEBKEY`, when set, adds the QCMobile developer API ahead of the public feed.
+What none of the three carries is the insurance **renewal date**, the UCR and IRP years, CSA BASIC percentiles
+and driver qualification dates. Those are reported as **not confirmed** rather than guessed, and a record
+missing them is capped at 79 / *Needs attention*, so it can never be graded *Ready* on incomplete evidence.
+`FMCSA_WEBKEY`, when set, adds the QCMobile developer API ahead of the public feed.
+
+The diesel price in the cost-per-mile panel is separate from the carrier record: one series from the U.S.
+Energy Information Administration (`EMD_EPD2D_PTE_NUS_DPG`, the weekly U.S. No. 2 retail average), read
+without a key and cached for six hours.
 
 ## Scope and disclaimers
 
