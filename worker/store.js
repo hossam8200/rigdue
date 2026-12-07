@@ -73,6 +73,7 @@ const ADDED_COLUMNS = [
   ['out_of_service_date', 'TEXT'],
   ['safety_json', 'TEXT'],
   ['checked_at', 'TEXT'],
+  ['motus_json', 'TEXT'],
 ];
 
 const CARRIER_COLUMNS = [
@@ -98,6 +99,7 @@ const CARRIER_COLUMNS = [
   'out_of_service_date',
   'safety_json',
   'checked_at',
+  'motus_json',
 ];
 
 const CARRIER_DATE_FIELDS = ['authority_granted', 'mcs150_date', 'insurance_expiry'];
@@ -160,6 +162,7 @@ function normalizeCarrier(row) {
   out.out_of_service_date = materialize(row.out_of_service_date);
   out.live = row.source || null;
   out.checked_at = row.checked_at || null;
+  out.motus = parseSafety(row.motus_json);
   return out;
 }
 
@@ -218,9 +221,11 @@ function memoryStore() {
     async saveCarrier(record) {
       const row = { ...record.carrier };
       row.safety_json = record.carrier.safety ? JSON.stringify(record.carrier.safety) : null;
+      row.motus_json = record.carrier.motus ? JSON.stringify(record.carrier.motus) : null;
       row.source = record.live || record.carrier.source || 'fmcsa-public';
       row.checked_at = new Date().toISOString();
       delete row.safety;
+      delete row.motus;
       carriers.set(String(row.dot), row);
     },
     async saveProfile(dot, fields) {
@@ -308,6 +313,7 @@ function d1Store(db) {
         ...carrier,
         source: record.live || carrier.source || 'fmcsa-public',
         safety_json: carrier.safety ? JSON.stringify(carrier.safety) : null,
+        motus_json: carrier.motus ? JSON.stringify(carrier.motus) : null,
         checked_at: new Date().toISOString(),
       };
       const columns = CARRIER_COLUMNS;
