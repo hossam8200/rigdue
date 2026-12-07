@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS carriers (
   mc_number TEXT,
   out_of_service_date TEXT,
   safety_json TEXT,
-  checked_at TEXT
+  checked_at TEXT,
+  motus_json TEXT
 );
 
 CREATE TABLE IF NOT EXISTS drivers (

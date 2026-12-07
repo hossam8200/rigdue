@@ -5,7 +5,9 @@
     { "name": "worker/index.js", "type": "esm", "path": "worker/index.js" },
     { "name": "worker/store.js", "type": "esm", "path": "worker/store.js" },
     { "name": "worker/rules.js", "type": "esm", "path": "worker/rules.js" },
-    { "name": "worker/fmcsa.js", "type": "esm", "path": "worker/fmcsa.js" }
+    { "name": "worker/fmcsa.js", "type": "esm", "path": "worker/fmcsa.js" },
+    { "name": "worker/motus.js", "type": "esm", "path": "worker/motus.js" },
+    { "name": "worker/fuel.js", "type": "esm", "path": "worker/fuel.js" }
   ],
   "assetsDirectory": "./public",
   "spa": false
