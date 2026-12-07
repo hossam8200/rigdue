@@ -9,6 +9,7 @@ repository are exactly the files that are deployed.
 ```
 GET /                        -> env.ASSETS (public/index.html)
 GET /api/health              -> store probe
+GET /api/fuel                -> EIA weekly diesel price (cached six hours)
 GET /api/carriers            -> store.listCarriers()
 GET /api/report/264184       -> store.getCarrier() -> FMCSA adapter + save if missing -> buildReport()
 anything else (404, GET)     -> index.html (single page, hash routing)
@@ -26,6 +27,8 @@ return `{ error: "Unexpected server error" }` with status 500 rather than leakin
 | `worker/rules.js` | the twenty-two checks, scoring, calendar, CSA rows | **none — pure** |
 | `worker/store.js` | D1 and in-memory stores, schema migrations, carrier upsert, date materialisation | D1 |
 | `worker/fmcsa.js` | live lookup: census feed + SAFER snapshot (keyless), QCMobile when a WebKey is set | HTTP |
+| `worker/motus.js` | MOTUS filings merged into the record: insurance on file vs required, BOC-3 agent, grant date, suspension orders | HTTP |
+| `worker/fuel.js` | weekly U.S. diesel price for the cost-per-mile panel; EIA v2 API or its public weekly page, cached six hours | HTTP |
 
 `rules.js` is deliberately pure: `buildReport(record, now = new Date())` takes a carrier record, its drivers
 and its BASIC rows, and returns the report object. That makes the domain logic testable without a database, a
@@ -38,7 +41,8 @@ One carrier record per USDOT number, with three related collections:
 - **carrier** — identity (`dot`, `legal_name`, `dba_name`, `state`), authority (`authority_status`,
   `authority_granted`, `boc3_on_file`, `authority_types`), registration (`mcs150_date`, `ucr_year`,
   `irp_year`), insurance (`insurance_expiry`, `insurance_carrier`), fleet size (`power_units`), safety
-  (`safety_rating`, `out_of_service_date`, `safety_json`) and drug-program coverage (`random_pool_pct`).
+  (`safety_rating`, `out_of_service_date`, `safety_json`), the MOTUS filings (`motus_json`) and drug-program
+  coverage (`random_pool_pct`).
 - **drivers** — `name`, `cdl_expiry`, `med_card_expiry`, `mvr_date`, `clearinghouse_query_date`. Dates only.
 - **basics** — one row per CSA BASIC: `basic_key`, `percentile` (nullable), `violations`, `inspections`.
 
@@ -54,7 +58,7 @@ The schema is in [DATA.md](DATA.md).
 - `drivers` — one summary row per driver with days remaining on each document;
 - `basics` — all seven BASICs with their percentile and threshold flag;
 - `safety` — the SAFER 24-month inspection and crash counts, rendered above the BASICs;
-- `carrier` — a trimmed carrier block for the header;
+- `carrier` — a trimmed carrier block for the header, including the MOTUS filings;
 - `unverified` — the fields no public FMCSA source publishes.
 
 Scoring is a penalty model: `critical = 16`, `warning = 7`, `info = 2`, subtracted from 100 and floored at 4
@@ -91,7 +95,7 @@ helper on every interpolated string, so carrier names and driver names cannot in
 Two levels of navigation, both hash-based:
 
 - top-level views — `#check` (default), `#about` (the product) and `#about-us` (the team);
-- report tabs — Gaps, 12-month calendar, Drivers, Safety (CSA).
+- report tabs — Gaps, 12-month calendar, Your records, Drivers, Safety (CSA), Cost per mile.
 
 Printing is a stylesheet concern, not a second renderer: `@media print` hides the chrome, the tabs and the
 about views, and prints the visible panel as a one-page snapshot.
@@ -106,7 +110,10 @@ manifest. `spa: false`, and the Worker itself falls back to `index.html` for unk
 
 - No authentication, no accounts: the record set is every USDOT number that has been looked up, saved globally.
 - Reports are computed per request; there is no nightly job and no notification channel yet.
-- `authority_granted` is null for live FMCSA lookups, so new-entrant timing is unknown for those carriers; FMCSA
-  does not publish the grant date in the census file or the SAFER snapshot.
-- Insurance, UCR and BOC-3 are in no public feed (the L&I page is captcha-gated), so they need carrier input and
-  a record missing them is capped at 79.
+- `authority_granted` comes from MOTUS when FMCSA has a record; for a carrier MOTUS has never seen it stays
+  null, so new-entrant timing is unknown for that record.
+- The insurance filing, the minimum it must meet, the BOC-3 agent and the grant date are all published by
+  MOTUS. The insurance **renewal date**, the UCR and IRP years are published nowhere, so they need carrier
+  input and a record missing them is capped at 79.
+- The cost-per-mile panel prices fuel only. MPG, monthly miles and every non-fuel cost stay the carrier's own
+  numbers in the browser; no default is invented.

@@ -17,6 +17,8 @@ Severity meanings:
 | 1 | Operating authority active | `authority_status !== "active"` | critical | — | FMCSA Licensing & Insurance |
 | 2 | BOC-3 process agent on file | the carrier recorded `boc3_filed = "no"` (unknown is not confirmed, not a finding) | critical | — | 49 CFR Part 366 |
 | 3 | Liability insurance filing | BMC-91/91X expiry within 30 days, or already lapsed | critical if lapsed, warning within 30 days | `insurance_expiry` | FMCSA L&I (BMC-91/91X) |
+| 3a | Insurance on file meets the minimum | the BIPD on file in MOTUS is below the minimum that authority requires | critical | — | FMCSA MOTUS registration |
+| 3b | Suspension or revocation order | MOTUS `RevokeSuspend` carries an order for the carrier | critical | order effective date | FMCSA MOTUS RevokeSuspend |
 | 4 | MCS-150 update | due within 120 days, or overdue — 18 months from authority grant for a new entrant, otherwise 24 months from the last update | critical if overdue, warning within 45 days | computed | 49 CFR 390.19 |
 | 5 | UCR registration | `ucr_year` is before the current year (a missing year is not confirmed, not a finding) | critical | 1 January | Unified Carrier Registration Plan |
 | 6 | IRP apportioned registration | `irp_year` before the current year | warning | 31 January | International Registration Plan |
@@ -47,10 +49,14 @@ Alcohol, Vehicle Maintenance, Hazardous Materials Compliance and the Crash Indic
 
 ## Data notice, not a check
 
-When a lookup leaves fields that no public FMCSA source publishes — insurance filing and expiry, UCR year,
-BOC-3, authority grant date, CSA percentiles, driver qualification dates — the report adds one warning item
-that lists exactly what to confirm. It is not counted among the twenty-two checks, and its wording says these
-items are not confirmed rather than treating them as findings.
+When a lookup leaves fields that no public FMCSA source publishes — the insurance renewal date, UCR and IRP
+years, driver qualification dates, and BOC-3 or the grant date when MOTUS has no record — the report adds one
+warning item that lists exactly what to confirm. It is not counted among the twenty-two checks, and its
+wording says these items are not confirmed rather than treating them as findings.
+
+Since MOTUS is read on every lookup, the BOC-3 filing and the authority grant date are usually no longer in
+that list: FMCSA publishes both. The insurance **filing** is published too, which is why 3a can fire; only its
+renewal date is still the carrier's to supply.
 
 ## Why each item carries three fields
 
@@ -62,8 +68,10 @@ items are not confirmed rather than treating them as findings.
 
 ## Self-reported records and the 79 cap
 
-FMCSA publishes none of these, so they can only come from the carrier: insurance filing and expiry, UCR year,
-IRP year, BOC-3 status, authority grant date, and every driver qualification date. They are stored in the
+FMCSA does not publish an expiry date for any of these, so they can only come from the carrier: the insurance
+renewal date, UCR year, IRP year, BOC-3 status, authority grant date, and every driver qualification date.
+(The BOC-3 filing itself and the authority grant date are published in MOTUS, so they count as present when
+MOTUS has a record and only fall back to the carrier's entry when it does not.) They are stored in the
 `profiles` and `drivers` tables — never in `carriers`, so a fresh lookup cannot overwrite them — and entered
 under **Your records** on the report. Writing them requires the deployment's `EDIT_CODE` as the
 `x-rigdue-code` header; reads need nothing.
@@ -96,8 +104,8 @@ score   = unverified.length ? min(raw, 79) : raw
 
 The floor of 4 is intentional: a fleet with a dead authority and five expired medical cards should read as
 "4, action needed", not as a zero that looks like a rendering bug. The 79 ceiling exists for the same reason in
-reverse: a record missing insurance and BOC-3 evidence must not read as *Ready*. Once the carrier enters every
-missing date, the ceiling no longer applies and a clean record can score 85 or above.
+reverse: a record missing insurance evidence must not read as *Ready*. Once the carrier enters every missing
+date, the ceiling no longer applies and a clean record can score 85 or above.
 
 ## Adding a rule
 
