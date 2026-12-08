@@ -7,6 +7,8 @@
     { "name": "worker/rules.js", "type": "esm", "path": "worker/rules.js" },
     { "name": "worker/fmcsa.js", "type": "esm", "path": "worker/fmcsa.js" },
     { "name": "worker/motus.js", "type": "esm", "path": "worker/motus.js" },
+    { "name": "worker/sms.js", "type": "esm", "path": "worker/sms.js" },
+    { "name": "worker/equipment.js", "type": "esm", "path": "worker/equipment.js" },
     { "name": "worker/fuel.js", "type": "esm", "path": "worker/fuel.js" }
   ],
   "assetsDirectory": "./public",

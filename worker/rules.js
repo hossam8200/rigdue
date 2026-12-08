@@ -96,6 +96,10 @@ export function buildReport({ carrier: rawCarrier, drivers = [], basics = [], pr
     boc3_agent: (profile && profile.boc3_agent) || (rawCarrier.motus && rawCarrier.motus.boc3 && rawCarrier.motus.boc3.agent) || null,
   };
   const motus = rawCarrier.motus || null;
+  // The SMS snapshot: measures and FMCSA's own alert flags per BASIC, plus the inspections,
+  // violations and crashes behind them. Null when the carrier has no safety record at all.
+  const sms = rawCarrier.sms || null;
+  const smsBasics = (sms && sms.basics) || [];
 
   // Missing evidence, not missing compliance: each item here keeps the score capped.
   // CSA BASIC percentiles are permanently unavailable to anonymous queries, so they are
@@ -432,24 +436,77 @@ export function buildReport({ carrier: rawCarrier, drivers = [], basics = [], pr
   }
 
   // 8. CSA BASICs ----------------------------------------------------------
+  // Two sources feed the same seven checks: the FMCSA alert flag on the SMS measure, which
+  // is published, and a percentile if the carrier recorded one. The alert is FMCSA's own
+  // "this carrier is above the threshold" signal, so it is not an estimate.
   const basicRows = BASICS.map((b) => {
     const row = basics.find((x) => x.basic_key === b.key) || {};
     const percentile = row.percentile === null || row.percentile === undefined ? null : Number(row.percentile);
-    const over = percentile !== null && percentile >= 65;
+    const smsRow = smsBasics.find((x) => x.key === b.key) || null;
+    const measure = smsRow && smsRow.measure !== null && smsRow.measure !== undefined ? Number(smsRow.measure) : null;
+    const withViolations = smsRow && smsRow.withViolations !== null && smsRow.withViolations !== undefined ? Number(smsRow.withViolations) : null;
+    const alert = Boolean(smsRow && smsRow.alert);
+    const over = alert || (percentile !== null && percentile >= 65);
     if (over) {
       push({
         key: 'basic_' + b.key,
         area: 'Safety (CSA)',
-        title: b.label + ' is above the intervention threshold',
-        detail: 'Percentile ' + percentile + ' against carriers with a similar number of inspections.',
-        why: 'At 65 and above FMCSA prioritises the carrier for intervention, and brokers start asking for a safety rating.',
-        severity: percentile >= 80 ? 'critical' : 'warning',
-        source: 'FMCSA Safety Measurement System',
+        title: b.label + (alert ? ' carries an FMCSA alert' : ' is above the intervention threshold'),
+        detail: alert
+          ? 'FMCSA’s Safety Measurement System flags ' +
+            b.label +
+            ' with an alert: a measure of ' +
+            (measure === null ? 'reported' : measure) +
+            (withViolations === null ? '' : ' from ' + withViolations + ' inspection' + (withViolations === 1 ? '' : 's') + ' with violations') +
+            '.'
+          : 'Percentile ' + percentile + ' against carriers with a similar number of inspections.',
+        why: 'A BASIC at or above the threshold is what moves a carrier into FMCSA’s intervention list, and what brokers and insurers see when they pull the safety record.',
+        severity: percentile !== null && percentile >= 80 ? 'critical' : 'warning',
+        source: alert ? 'FMCSA Safety Measurement System (alert)' : 'FMCSA Safety Measurement System',
         action: b.fix,
       });
     }
-    return { ...b, percentile, over, violations: row.violations ?? 0, inspections: row.inspections ?? 0 };
+    return {
+      ...b,
+      percentile,
+      over,
+      alert,
+      measure,
+      withViolations,
+      violations: row.violations ?? 0,
+      inspections: row.inspections ?? 0,
+    };
   });
+
+  // The repeat list is the coaching side of the same data: the same defect written up again
+  // and again is how a BASIC measure climbs, and it is what a repeat inspection looks for.
+  const repeats = sms && Array.isArray(sms.repeat) ? sms.repeat.filter((r) => r && r.count >= 3) : [];
+  if (repeats.length) {
+    const first = repeats[0];
+    const others = repeats.length - 1;
+    push({
+      key: 'repeat_violation',
+      area: 'Safety (CSA)',
+      title: 'Same violation written ' + first.count + ' times in 24 months',
+      detail:
+        'Code ' +
+        (first.code || 'unknown') +
+        (first.desc ? ' — ' + first.desc : '') +
+        ' appears ' +
+        first.count +
+        ' times' +
+        (first.oosCount ? ', ' + first.oosCount + ' of them out of service' : '') +
+        (first.lastDate ? ', most recently ' + first.lastDate : '') +
+        '.' +
+        (others ? ' ' + others + ' more violation' + (others === 1 ? '' : 's') + ' repeat' + (others === 1 ? 's' : '') + ' as well.' : ''),
+      why: 'Repeat defects are the fastest way to raise a BASIC measure, and they read as a maintenance program that is not working rather than bad luck.',
+      // A repeat is not itself illegal, so by this project’s severity definitions it is a
+      // warning: it costs money and it moves a BASIC, but it is not "about to be illegal".
+      severity: 'warning',
+      source: 'FMCSA SMS violation records',
+      action: 'Fix the cause, not just the defect: add this item to the pre-trip and the preventive-maintenance checklist, and keep the repair order for every unit that had it.',
+    });
+  }
 
   // Score ----------------------------------------------------------------
   const counts = { critical: 0, warning: 0, info: 0 };
@@ -488,6 +545,7 @@ export function buildReport({ carrier: rawCarrier, drivers = [], basics = [], pr
     calendar: calendar.map((i) => ({ key: i.key, title: i.title, area: i.area, severity: i.severity, dueDate: i.dueDate, daysLeft: i.daysLeft })),
     drivers: driverRows,
     basics: basicRows,
+    sms,
     unverified,
     safety,
     profile: {

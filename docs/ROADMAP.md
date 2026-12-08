@@ -5,11 +5,11 @@ and no support rota.
 
 ## Now — the working prototype
 
-- [x] Twenty-two cited compliance checks (registration, insurance, safety windows, crash record, driver files, CSA)
+- [x] Twenty-three cited compliance checks (registration, insurance, safety windows, crash record, driver files, CSA, repeat violations)
 - [x] 0–100 readiness score with a Ready / Needs attention / Action needed grade
 - [x] Severity-ranked gap list and 12-month calendar
 - [x] Driver file tracker (CDL, medical card, MVR, Clearinghouse)
-- [x] CSA BASIC review against the 65 intervention threshold
+- [x] CSA review from the SMS open data: measured rate and FMCSA alert per BASIC, recent inspections and violations in plain English, repeat defects, crash detail
 - [x] Printable one-page snapshot
 - [x] D1 persistence with a memory fallback; every lookup saved, no demo carriers
 - [x] About page and in-product overview
@@ -17,6 +17,7 @@ and no support rota.
 - [x] Product documentation under `docs/`
 - [x] Repository published at github.com/hossam8200/rigdue
 - [x] Live USDOT lookup, keyless, from the FMCSA public census feed
+- [x] Trucks and open recalls: VINs decoded from the carrier's own inspections through NHTSA vPIC, checked against the NHTSA recall database, plus a manual VIN lookup
 - [x] SAFER snapshot enrichment: out-of-service orders, operating authority, 24-month inspections and crashes
 - [ ] QCMobile adapter (optional enrichment, needs a WebKey that FMCSA support must unblock)
 
@@ -41,8 +42,8 @@ and no support rota.
   for onboarding packets.
 - **Multi-carrier dashboard** for the bookkeepers, permit services and consultants who already manage several
   small fleets — the natural second customer, and the one who brings carriers with them.
-- **FMCSA open-data sync.** Nightly refresh of census, authority and SMS rows so live carriers get real CSA
-  percentiles instead of an empty tab.
+- **FMCSA open-data sync.** Nightly refresh of the census, authority and SMS rows instead of the hourly-on-view
+  refresh, and a percentile rank computed the way the SMS peer groups do it.
 - **Spanish interface.** A meaningful share of owner-operators, and cheap to add once the copy is stable.
 
 ## Out of scope, permanently

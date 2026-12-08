@@ -1143,3 +1143,36 @@ input[type="email"] {
 .small {
   font-size: 13px;
 }
+
+/* ---------- safety measurements and equipment ---------- */
+.basic .measure {
+  font-size: 13px;
+  color: var(--ink-soft);
+  margin: 8px 0 4px;
+}
+
+.badge-alert {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #fff;
+  background: var(--red);
+  border-radius: 4px;
+  padding: 3px 7px;
+  white-space: nowrap;
+}
+
+.basic.over .badge-alert {
+  background: var(--red);
+}
+
+.recall-list li {
+  margin-bottom: 8px;
+}
+
+.viol-cell {
+  font-size: 12px;
+  line-height: 1.45;
+}

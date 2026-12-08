@@ -70,6 +70,7 @@
             <button class="tab" role="tab" data-tab="records" aria-selected="false">Your records</button>
             <button class="tab" role="tab" data-tab="drivers" aria-selected="false">Drivers</button>
             <button class="tab" role="tab" data-tab="csa" aria-selected="false">Safety (CSA)</button>
+            <button class="tab" role="tab" data-tab="equipment" aria-selected="false">Trucks &amp; recalls</button>
             <button class="tab" role="tab" data-tab="cost" aria-selected="false">Cost per mile</button>
           </nav>
 
@@ -78,6 +79,7 @@
           <div class="panel" data-panel="records" id="panel-records" hidden></div>
           <div class="panel" data-panel="drivers" id="panel-drivers" hidden></div>
           <div class="panel" data-panel="csa" id="panel-csa" hidden></div>
+          <div class="panel" data-panel="equipment" id="panel-equipment" hidden></div>
           <div class="panel" data-panel="cost" id="panel-cost" hidden></div>
 
           <div class="actions">
@@ -89,10 +91,11 @@
         <section class="explain card" id="explain">
           <h2>What this page checks</h2>
           <p>
-            Twenty-two checks drawn from the FMCSA registration and safety regulations: operating authority, the BOC-3
-            process agent, liability insurance filings, the MCS-150 update, UCR and IRP registration, the new-entrant
-            audit window, CDL and medical certificates, the annual MVR review, Clearinghouse annual queries, random
-            testing rates, and each of the seven CSA BASICs against the intervention threshold.
+            Twenty-three checks drawn from the FMCSA registration and safety regulations: operating authority, the
+            BOC-3 process agent, liability insurance filings, the MCS-150 update, UCR and IRP registration, the
+            new-entrant audit window, CDL and medical certificates, the annual MVR review, Clearinghouse annual
+            queries, random testing rates, each of the seven CSA BASICs against FMCSA's own alert threshold, and repeat
+            violations at the same inspection defect.
           </p>
           <p>
             Five of those dates are not published anywhere: insurance expiry, UCR year, IRP year, BOC-3 and driver
@@ -133,9 +136,11 @@
             <li><b>Severity-ranked gaps.</b> Critical, warning and upcoming items, each with what is wrong, why it costs money, and the concrete next step.</li>
             <li><b>Twelve-month calendar.</b> Every dated obligation for the next year — insurance renewal, MCS-150, UCR, audit window, CDL and medical expiries — in the order they will hit.</li>
             <li><b>Driver file tracker.</b> CDL, DOT medical card, annual MVR and Clearinghouse annual query per driver, with days remaining.</li>
-            <li><b>Safety (CSA) review.</b> All seven BASICs against the 65 intervention threshold, with the usual cause and fix for each one.</li>
+            <li><b>Safety (CSA) review.</b> All seven BASICs against FMCSA's alert threshold, with the measured rate, the inspections and violations behind it, and the usual cause and fix for each one.</li>
             <li><b>Printable snapshot.</b> A one-page PDF-style summary a carrier can hand to a broker, an insurer or a new-entrant auditor.</li>
-            <li><b>Twenty-two cited checks.</b> Each item names its regulation, so nothing here is an unexplained opinion.</li>
+            <li><b>Twenty-three cited checks.</b> Each item names its regulation, so nothing here is an unexplained opinion.</li>
+            <li><b>Real CSA data.</b> The measured rate per BASIC, FMCSA's own alert flag, the inspections and violations behind it in plain English, and the defects written up again and again.</li>
+            <li><b>Trucks and recalls.</b> The VINs from the carrier's roadside inspections, decoded, with every open NHTSA safety recall on those make, model and year trucks.</li>
             <li><b>Real carrier data.</b> Any USDOT number resolves against the FMCSA public census file and the SAFER snapshot — legal name, USDOT status, operating authority, MCS-150 date, and 24 months of roadside inspections and crashes.</li>
           </ul>
         </section>
@@ -236,7 +241,7 @@
                 <p class="eyebrow">Co-founder</p>
                 <h3>Rules, reports and the carrier experience</h3>
                 <p>
-                  Builds the rule set and the report a carrier hands to a broker: twenty-two checks, each traced to its
+                  Builds the rule set and the report a carrier hands to a broker: twenty-three checks, each traced to its
                   regulation, each with the one step that closes it before a deadline passes.
                 </p>
               </div>

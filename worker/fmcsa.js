@@ -23,6 +23,7 @@
 //    report says plainly what to confirm.
 
 import { fetchMotusFilings, applyMotus, motusOnlyRecord } from './motus.js';
+import { fetchSms, applySms, emptySms } from './sms.js';
 
 const QC_ENDPOINT = 'https://mobile.fmcsa.dot.gov/qc/services/carriers';
 const CENSUS_ENDPOINT = 'https://data.transportation.gov/resource/az4n-8mr2.json';
@@ -35,7 +36,7 @@ const SAFETY_RATINGS = { S: 'Satisfactory', C: 'Conditional', U: 'Unsatisfactory
 export const LIVE_GAPS = [
   'insurance renewal date (the filing is published, the expiry is not)',
   'UCR registration year',
-  'CSA BASIC percentiles',
+  'CSA BASIC percentiles (FMCSA publishes the measures and alerts, not the rank)',
   'driver qualification dates',
 ];
 
@@ -403,15 +404,21 @@ async function fromPublicData(dot) {
 }
 
 export async function fetchCarrierFromFmcsa(dot, env) {
-  // MOTUS runs alongside the census/SAFER lookup rather than after it, so the whole
-  // record still resolves in about one round trip.
+  // MOTUS and the SMS tables run alongside the census/SAFER lookup rather than after it,
+  // so the whole record still resolves in about one round trip.
   const motusPromise = fetchMotusFilings(dot);
+  const smsPromise = fetchSms(dot);
+  // The census and SAFER lookups run at the same time as MOTUS and the SMS tables; awaiting
+  // them in sequence added the whole SAFER round trip to every first lookup.
+  const publicPromise = env && env.FMCSA_WEBKEY ? null : fromPublicData(dot);
   const viaQc = await fromQcMobile(dot, env);
-  const motus = await motusPromise;
+  const [motus, sms, publicRecord] = await Promise.all([motusPromise, smsPromise, publicPromise]);
 
-  const base = viaQc || (await fromPublicData(dot));
-  if (base) return applyMotus(base, motus);
-
+  const base = viaQc || publicRecord || (publicPromise ? null : await fromPublicData(dot));
   // A registration can reach MOTUS before the census file is rebuilt.
-  return motusOnlyRecord(dot, motus);
+  const record = base || motusOnlyRecord(dot, motus);
+  if (!record) return null;
+
+  // An unreachable SMS table is recorded as "no data" rather than blocking the report.
+  return applySms(applyMotus(record, motus), sms || emptySms());
 }

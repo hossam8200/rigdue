@@ -24,10 +24,12 @@ return `{ error: "Unexpected server error" }` with status 500 rather than leakin
 | Module | Responsibility | I/O |
 | --- | --- | --- |
 | `worker/index.js` | routing, JSON envelopes, asset fallback | yes |
-| `worker/rules.js` | the twenty-two checks, scoring, calendar, CSA rows | **none — pure** |
+| `worker/rules.js` | the twenty-three checks, scoring, calendar, CSA rows | **none — pure** |
 | `worker/store.js` | D1 and in-memory stores, schema migrations, carrier upsert, date materialisation | D1 |
 | `worker/fmcsa.js` | live lookup: census feed + SAFER snapshot (keyless), QCMobile when a WebKey is set | HTTP |
 | `worker/motus.js` | MOTUS filings merged into the record: insurance on file vs required, BOC-3 agent, grant date, suspension orders | HTTP |
+| `worker/sms.js` | SMS open data: measure and alert per BASIC, recent inspections and violations, repeat codes, crashes, inspection VINs | HTTP |
+| `worker/equipment.js` | NHTSA vPIC VIN decode and recall campaigns, cached per isolate | HTTP |
 | `worker/fuel.js` | weekly U.S. diesel price for the cost-per-mile panel; EIA v2 API or its public weekly page, cached six hours | HTTP |
 
 `rules.js` is deliberately pure: `buildReport(record, now = new Date())` takes a carrier record, its drivers

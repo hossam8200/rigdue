@@ -2,6 +2,7 @@ import { getStore } from './store.js';
 import { buildReport } from './rules.js';
 import { fetchCarrierFromFmcsa } from './fmcsa.js';
 import { fetchDieselPrice } from './fuel.js';
+import { buildEquipment, lookupVin, VIN_RE } from './equipment.js';
 
 const JSON_HEADERS = {
   'content-type': 'application/json; charset=utf-8',
@@ -57,13 +58,24 @@ async function readJson(request) {
 // than shown without them; the hour guard keeps that refresh from repeating on every view
 // for the carriers MOTUS genuinely has no record of.
 const MOTUS_BACKFILL_MS = 60 * 60 * 1000;
+// The SMS tables are a monthly snapshot, so a week is soon enough to look again.
+const SMS_REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
 
 async function loadCarrier(store, dot, env) {
   const existing = await store.getCarrier(dot);
   if (existing) {
     const checkedAt = existing.carrier.checked_at ? Date.parse(existing.carrier.checked_at) : 0;
-    const worthRefreshing = !existing.carrier.motus && Date.now() - (Number.isFinite(checkedAt) ? checkedAt : 0) > MOTUS_BACKFILL_MS;
-    if (!worthRefreshing) return existing;
+    const age = Date.now() - (Number.isFinite(checkedAt) ? checkedAt : 0);
+    const missingFilings = !existing.carrier.motus && age > MOTUS_BACKFILL_MS;
+    // A record stored before the SMS tables were read has no safety history yet, or has a
+    // snapshot from last month; both are refreshed rather than shown stale.
+    const smsAge = existing.carrier.sms && existing.carrier.sms.checkedAt ? Date.now() - Date.parse(existing.carrier.sms.checkedAt) : Infinity;
+    // The hour guard keeps a failing SMS lookup from being retried on every page view.
+    // A snapshot with no measures (the one query that timed out) is retried hourly rather than
+    // being shown as "no data" for a week.
+    const partialSafety = Boolean(existing.carrier.sms) && existing.carrier.sms.totals === null;
+    const staleSafety = (!(smsAge < SMS_REFRESH_MS) || partialSafety) && age > MOTUS_BACKFILL_MS;
+    if (!missingFilings && !staleSafety) return existing;
   }
 
   const record = await fetchCarrierFromFmcsa(dot, env);
@@ -314,6 +326,8 @@ async function handleApi(request, env, url) {
       fmcsaSource: env.FMCSA_WEBKEY ? 'qc-mobile' : 'fmcsa-public',
       safer: true,
       motus: true,
+      sms: true,
+      equipment: 'nhtsa',
       fuel: 'eia',
     });
   }
@@ -330,6 +344,24 @@ async function handleApi(request, env, url) {
     const store = await getStore(env);
     const carriers = await store.listCarriers();
     return json({ carriers });
+  }
+
+  // Equipment and open recalls for the trucks FMCSA has seen at a scale. Read-only, no key.
+  const equipmentMatch = path.match(/^\/api\/equipment\/([^/]+)$/);
+  if (equipmentMatch && request.method === 'GET') {
+    const dot = digitsOnly(decodeURIComponent(equipmentMatch[1]));
+    if (!dot) return json({ error: 'Enter a USDOT number (digits only).' }, 400);
+    const store = await getStore(env);
+    const record = await store.getCarrier(dot);
+    const vins = record && record.carrier && record.carrier.sms ? record.carrier.sms.vins : [];
+    return json(await buildEquipment(vins));
+  }
+
+  // One VIN the carrier types in: decode it and list its open recalls.
+  if (path === '/api/vin' && request.method === 'GET') {
+    const vin = String(url.searchParams.get('vin') || '').trim().toUpperCase();
+    if (!VIN_RE.test(vin)) return json({ error: 'A VIN is 17 characters and never contains I, O or Q.' }, 400);
+    return json(await lookupVin(vin));
   }
 
   const reportMatch = path.match(/^\/api\/report\/([^/]+)$/);

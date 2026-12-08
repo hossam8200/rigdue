@@ -34,12 +34,15 @@ The deployed hostname still carries the project's first working title, *truckfil
 - **Your records** — the dates FMCSA never publishes (insurance expiry, UCR and IRP years, BOC-3, authority grant) plus CDL, medical card, MVR and Clearinghouse dates per driver. Entering them turns the gap list into a real expiry calendar and lifts the score cap.
 - **Driver file tracker** — CDL, DOT medical card, annual MVR and Clearinghouse annual query per driver.
 - **Filings from FMCSA's register** — the liability insurance actually on file against the minimum required, the BOC-3 process agent, the authority grant date and any suspension or revocation order, read from MOTUS (the system that replaced Licensing & Insurance on 14 May 2026).
+- **Real CSA data** — the measured rate per BASIC and FMCSA's own alert flag from the Safety Measurement System, with the inspections and violations behind them in plain English, and the defects written up again and again.
+- **Trucks and recalls** — the VINs from the carrier's roadside inspections, decoded through NHTSA vPIC, with every open NHTSA safety recall on those make, model and year trucks. Any other VIN can be checked by hand.
 - **Cost per mile** — the national weekly diesel price from the EIA, and what that makes fuel cost per mile at the carrier's own MPG and monthly miles.
 - **Printable snapshot** — a one-page summary for a broker, insurer or new-entrant auditor.
 - **Real carrier data** — any USDOT number resolves to its FMCSA record: legal name, USDOT status, operating authority, MCS-150 date, 24 months of roadside inspections and 24 months of crashes, straight from the SAFER snapshot.
 
-Twenty-two checks in total: fifteen registration, insurance, safety-window, crash-record and driver checks plus
-the seven CSA BASICs. The full list with triggers, severities and citations is in [docs/RULES.md](docs/RULES.md).
+Twenty-three checks in total: fifteen registration, insurance, safety-window, crash-record and driver checks,
+the seven CSA BASICs measured against FMCSA's alert flag, and repeat violations at the same defect. The full
+list with triggers, severities and citations is in [docs/RULES.md](docs/RULES.md).
 
 ## Run locally
 
@@ -55,7 +58,7 @@ shim, and falls back to an in-memory store when no D1 binding is present.
 
 | Method | Path | Returns |
 | --- | --- | --- |
-| `GET` | `/api/health` | `{ ok, store: "d1" \| "memory", fmcsa: boolean, safer: boolean, motus: boolean, fuel: "eia" }` |
+| `GET` | `/api/health` | `{ ok, store: "d1" \| "memory", fmcsa: boolean, safer: boolean, motus: boolean, sms: boolean, equipment: "nhtsa", fuel: "eia" }` |
 | `GET` | `/api/carriers` | carriers already looked up and saved, with source and last check time |
 | `GET` | `/api/report/:dot` | the full report for one USDOT number (404 if unknown) |
 | `PUT` | `/api/carrier/:dot/profile` | save insurance expiry and carrier, UCR/IRP year, BOC-3 status and agent, authority grant date; returns the rebuilt report |
@@ -63,6 +66,8 @@ shim, and falls back to an in-memory store when no D1 binding is present.
 | `DELETE` | `/api/carrier/:dot/drivers/:id` | remove a driver and their dates |
 | `POST` | `/api/contact` | contact-form submission; saved in `messages`, emailed through Resend when `RESEND_API_KEY` is set |
 | `GET` | `/api/fuel` | the weekly U.S. diesel price the cost-per-mile panel uses (EIA, cached six hours) |
+| `GET` | `/api/equipment/:dot` | the carrier's trucks decoded from its inspection VINs, with open NHTSA recalls |
+| `GET` | `/api/vin?vin=…` | one VIN decoded through NHTSA vPIC and checked against the recall database |
 
 The three endpoints that write carrier records — `PUT profile`, `POST drivers`, `DELETE drivers/:id` — require the
 `x-rigdue-code` header set to the deployment's `EDIT_CODE`. Without a matching code they answer 401, and while no
@@ -76,7 +81,7 @@ curl -s localhost:3002/api/fuel
 
 ## Deploy
 
-`deploy.json` is the Workers manifest: one ES-module entrypoint, all six worker modules listed explicitly
+`deploy.json` is the Workers manifest: one ES-module entrypoint, all eight worker modules listed explicitly
 (so the relative imports resolve), and `public/` served as static assets.
 
 Bindings:
@@ -97,10 +102,12 @@ Bindings:
 
 ```
 worker/index.js     router: /api/*, otherwise pass through to static assets
-worker/rules.js     the domain core — the twenty-two checks, scoring, calendar (pure, no I/O)
+worker/rules.js     the domain core — the twenty-three checks, scoring, calendar (pure, no I/O)
 worker/store.js     D1 + in-memory stores, schema and migrations, carrier upsert, date materialisation
 worker/fmcsa.js     live lookup: public census feed + SAFER snapshot, QCMobile when a WebKey is set
 worker/motus.js     MOTUS filings: insurance on file vs required, BOC-3 agent, grant date, orders
+worker/sms.js       SMS open data: measure and alert per BASIC, inspections, violations, crashes
+worker/equipment.js NHTSA vPIC VIN decode and recall campaigns
 worker/fuel.js      weekly U.S. diesel price: EIA v2 API when a key is set, public page otherwise
 public/             index.html, styles.css, app.js — the interface, no framework, no build
 scripts/dev.mjs     dependency-free local server

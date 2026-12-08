@@ -117,10 +117,20 @@ function selectTab(name) {
   document.querySelectorAll('.panel').forEach((p) => {
     p.hidden = p.dataset.panel !== name;
   });
+  // The recall lookup costs an NHTSA round trip per truck, so it runs when the tab is
+  // opened rather than during the carrier lookup.
+  if (name === 'equipment' && state.report) loadEquipment(state.report.dot);
 }
 
 function renderReport(report, { scroll = true } = {}) {
   state.report = report;
+  // A different carrier means the truck list has to be looked up again.
+  if (equipmentState.dot !== report.dot) {
+    equipmentState.dot = null;
+    equipmentState.data = null;
+    equipmentState.error = null;
+    equipmentState.loading = false;
+  }
   const c = report.carrier;
 
   const badge = $('#data-badge');
@@ -154,6 +164,7 @@ function renderReport(report, { scroll = true } = {}) {
   renderRecords(report);
   renderDrivers(report);
   renderCsa(report);
+  paintEquipment();
   renderCost(report);
 
   $('#report').hidden = false;
@@ -598,35 +609,321 @@ function renderSafetyStrip(report) {
     </div>`;
 }
 
+// The SMS snapshot: measured rate per BASIC, FMCSA's own alert flag, and the rows behind it.
+function renderSmsStrip(sms) {
+  const t = sms && sms.totals;
+  if (!t) return '';
+  const cells = [
+    [t.inspections ?? '—', 'Inspections, 24 months'],
+    [t.vehicleOosRate === null || t.vehicleOosRate === undefined ? '—' : t.vehicleOosRate + '%', 'Vehicle out-of-service rate'],
+    [t.vehicleOos ?? '—', 'Vehicle out of service'],
+    [t.driverOos ?? '—', 'Driver out of service'],
+    [sms.alertCount ? String(sms.alertCount) : '0', 'BASIC alerts'],
+  ];
+  return `
+    <div class="safety-block">
+      <p class="eyebrow">Safety measurement from FMCSA</p>
+      <div class="safety-strip">
+        ${cells
+          .map(([value, label]) => `<div class="safety-cell"><div class="safety-n">${esc(value)}</div><div class="safety-l">${esc(label)}</div></div>`)
+          .join('')}
+      </div>
+    </div>`;
+}
+
 function renderCsa(report) {
+  const sms = report.sms;
+  const smsBasics = (sms && sms.basics) || [];
+  const byKey = new Map(smsBasics.map((b) => [b.key, b]));
+
   const rows = report.basics
     .map((b) => {
-      const pct = b.percentile === null ? null : b.percentile;
+      const s = byKey.get(b.key) || null;
+      const measure = s && s.measure !== null && s.measure !== undefined ? s.measure : null;
+      const withViolations = s && s.withViolations !== null && s.withViolations !== undefined ? s.withViolations : null;
+      const alert = Boolean(s && s.alert);
+      const pct = b.percentile === null || b.percentile === undefined ? null : b.percentile;
+
+      const badge = alert
+        ? '<span class="badge-alert">FMCSA alert</span>'
+        : pct === null
+          ? '<span class="basic-pct">no alert</span>'
+          : `<span class="basic-pct">${pct}</span>`;
+
       return `
-      <div class="basic ${b.over ? 'over' : ''}">
+      <div class="basic ${b.over || alert ? 'over' : ''}">
         <div class="basic-head">
           <h3>${esc(b.label)}</h3>
-          <span class="basic-pct">${pct === null ? 'no data' : pct}</span>
+          ${badge}
         </div>
-        <div class="track">
-          ${pct === null ? '' : `<div class="fill" style="width:${pct}%"></div>`}
-          <div class="threshold" style="left:65%"></div>
-        </div>
+        <p class="measure">
+          ${measure === null ? 'No measured rate published for this carrier' : 'Measure <b>' + esc(measure) + '</b>'}
+          ${withViolations ? '· from ' + esc(withViolations) + ' inspection' + (withViolations === 1 ? '' : 's') + ' with violations' : ''}
+        </p>
         <p class="meaning">${esc(b.meaning)}</p>
         <p class="fix">If it moves: ${esc(b.fix)}</p>
       </div>`;
     })
     .join('');
 
+  const crashes = sms && sms.crashes ? sms.crashes : null;
+  const crashBlock = crashes
+    ? `
+    <div class="basic ${crashes.fatalities ? 'over' : ''}">
+      <div class="basic-head">
+        <h3>Crash Indicator</h3>
+        <span class="basic-pct">${crashes.total} reportable</span>
+      </div>
+      <p class="measure">
+        ${crashes.truncated ? 'At least ' : ''}${crashes.total} reportable crash${crashes.total === 1 ? '' : 'es'} in the window ·
+        ${crashes.fatalities} fatalit${crashes.fatalities === 1 ? 'y' : 'ies'} ·
+        ${crashes.injuries} injur${crashes.injuries === 1 ? 'y' : 'ies'} ·
+        ${crashes.towAway} tow-away
+      </p>
+      ${
+        crashes.recent && crashes.recent.length
+          ? `<ul class="about-list recall-list">${crashes.recent
+              .map(
+                (c) =>
+                  `<li>${fmtDate(c.date)} in ${esc(c.state || '—')} — ${esc(c.weather || 'weather not recorded')}, ${esc(
+                    c.road || 'road surface not recorded',
+                  )}${c.citation ? ', citation issued' : ''}${c.hazmat ? ', hazmat released' : ''}</li>`,
+              )
+              .join('')}</ul>`
+          : ''
+      }
+    </div>`
+    : '';
+
+  const recent = sms && sms.recent ? sms.recent : [];
+  const inspectionBlock = recent.length
+    ? `
+    <div class="safety-block">
+      <p class="eyebrow">Recent roadside inspections</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Date</th><th>State</th><th>Inspection</th><th>What was written</th><th>OOS</th></tr></thead>
+          <tbody>${recent
+            .map(
+              (row) => `
+            <tr>
+              <td>${fmtDate(row.date)}</td>
+              <td>${esc(row.state || '—')}</td>
+              <td>${esc(row.level || '—')}</td>
+              <td class="viol-cell">${
+                row.violations && row.violations.length
+                  ? row.violations
+                      .map((v) => `<b title="${esc(v.code || '')}">${esc(v.code || '—')}</b> ${esc(v.desc || v.basic || '')}`)
+                      .join('<br>')
+                  : '<span class="muted">No violations</span>'
+              }</td>
+              <td class="num">${row.oos ? '<span class="pill late">out</span>' : '<span class="pill ok">no</span>'}</td>
+            </tr>`,
+            )
+            .join('')}</tbody>
+        </table>
+      </div>
+      ${sms.truncated ? '<p class="muted small">Showing the most recent inspections; this carrier has more than the lookup reads at once.</p>' : ''}
+    </div>`
+    : '';
+
+  const repeat = sms && sms.repeat ? sms.repeat.filter((r) => r.count >= 2) : [];
+  const repeatBlock = repeat.length
+    ? `
+    <div class="safety-block">
+      <p class="eyebrow">What keeps coming back</p>
+      <ul class="about-list recall-list">
+        ${repeat
+          .map(
+            (r) =>
+              `<li><b>${esc(r.code || '—')}</b> ×${esc(r.count)}${r.oosCount ? ', ' + esc(r.oosCount) + ' out of service' : ''} — ${esc(
+                r.desc || r.basic || '',
+              )}${r.lastDate ? ' <span class="muted">(last ' + fmtDate(r.lastDate) + ')</span>' : ''}</li>`,
+          )
+          .join('')}
+      </ul>
+      <p class="muted small">The same defect three or more times is the cheapest thing to fix and the one an auditor reads first.</p>
+    </div>`
+    : '';
+
+  const empty = !sms || !sms.available || !sms.totals;
   $('#panel-csa').innerHTML =
     renderSafetyStrip(report) +
-    rows +
-    '<p class="muted" style="font-size:12px">The mark at 65 is the FMCSA intervention threshold. BASIC percentiles need the SMS data, which FMCSA does not publish for anonymous queries; the counts above come from the SAFER snapshot.</p>';
+    renderSmsStrip(sms) +
+    (empty
+      ? '<div class="empty">FMCSA has no SMS record for this carrier yet, usually because there are no roadside inspections in the 24-month window.</div>'
+      : rows + crashBlock) +
+    inspectionBlock +
+    repeatBlock +
+    `<p class="muted" style="font-size:12px">Measures, alert flags and the inspections behind them come from the FMCSA Safety Measurement System published as open data. FMCSA does not publish the percentile rank for anonymous queries, so this tab shows the measure and FMCSA's own alert rather than a rank it would have to invent.</p>`;
+}
+
+// ---------------------------------------------------------------- equipment
+
+const equipmentState = { dot: null, data: null, loading: false, error: null };
+
+async function loadEquipment(dot) {
+  if (equipmentState.dot === dot && (equipmentState.data || equipmentState.loading)) return;
+  equipmentState.dot = dot;
+  equipmentState.data = null;
+  equipmentState.error = null;
+  equipmentState.loading = true;
+  paintEquipment();
+
+  try {
+    const res = await fetch('/api/equipment/' + encodeURIComponent(dot));
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || 'Could not load the truck list.');
+    equipmentState.data = body;
+  } catch (err) {
+    equipmentState.error = err.message;
+  }
+  equipmentState.loading = false;
+  paintEquipment();
+}
+
+function recallList(recalls) {
+  if (!recalls || !recalls.length) return '<p class="muted small">No open recall for this make, model and year.</p>';
+  return `<ul class="about-list recall-list">${recalls
+    .map(
+      (r) =>
+        `<li><b>${esc(r.component || 'Recall')}</b>${r.campaign ? ' · ' + esc(r.campaign) : ''}${
+          r.date ? ' · ' + fmtDate(r.date) : ''
+        }${r.summary ? '<br><span class="muted">' + esc(r.summary) + '</span>' : ''}${
+          r.remedy ? '<br><span class="muted">Fix: ' + esc(r.remedy) + '</span>' : ''
+        }</li>`,
+    )
+    .join('')}</ul>`;
+}
+
+function paintEquipment() {
+  const panel = $('#panel-equipment');
+  if (!panel) return;
+  const data = equipmentState.data;
+
+  let body = '';
+  if (equipmentState.loading) {
+    body = '<div class="empty">Reading the VINs from this carrier’s inspections and asking NHTSA for open recalls…</div>';
+  } else if (equipmentState.error) {
+    body = '<div class="empty">' + esc(equipmentState.error) + '</div>';
+  } else if (data) {
+    const trucks = data.trucks || [];
+    const summary = `
+      <div class="safety-block">
+        <p class="eyebrow">Equipment from FMCSA inspection records</p>
+        <div class="safety-strip">
+          <div class="safety-cell"><div class="safety-n">${trucks.length}</div><div class="safety-l">Trucks decoded</div></div>
+          <div class="safety-cell"><div class="safety-n">${data.totalRecalls || 0}</div><div class="safety-l">Open recalls</div></div>
+          <div class="safety-cell"><div class="safety-n">${trucks.filter((t) => t.recallCount).length}</div><div class="safety-l">Trucks affected</div></div>
+        </div>
+      </div>`;
+
+    const list = trucks.length
+      ? trucks
+          .map((t) => {
+            if (t.error) {
+              return `<div class="basic"><div class="basic-head"><h3>${esc(t.vin)}</h3><span class="basic-pct">not decoded</span></div><p class="meaning">${esc(t.error)}</p></div>`;
+            }
+            const title = [t.year || '', t.make || '', t.model || ''].filter(Boolean).join(' ') || t.vin;
+            const facts = [
+              t.vehicleType || null,
+              t.bodyClass || null,
+              t.gvwr ? 'GVWR ' + t.gvwr : null,
+              t.brake ? t.brake + ' brakes' : null,
+              t.engine || null,
+              t.inspections ? t.inspections + ' inspection' + (t.inspections === 1 ? '' : 's') : null,
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            return `
+            <div class="basic ${t.recallCount ? 'over' : ''}">
+              <div class="basic-head">
+                <h3>${esc(title)}</h3>
+                <span class="${t.recallCount ? 'badge-alert' : 'basic-pct'}">${t.recallCount ? t.recallCount + ' recall' + (t.recallCount === 1 ? '' : 's') : 'no recalls'}</span>
+              </div>
+              <p class="measure">VIN ${esc(t.vin)}${facts ? ' · ' + esc(facts) : ''}</p>
+              ${recallList(t.recalls)}
+            </div>`;
+          })
+          .join('')
+      : '';
+
+    body =
+      summary +
+      list +
+      (data.note ? '<p class="muted small">' + esc(data.note) + '</p>' : '') +
+      '<p class="muted small">Recalls are a maintenance obligation, not an FMCSA compliance item, so they never change the readiness score.</p>';
+  }
+
+  panel.innerHTML = `
+    ${body}
+    <form id="vin-form" class="records-form" autocomplete="off">
+      <h3 class="form-title">Check any VIN</h3>
+      <p class="muted small form-intro">A truck FMCSA has never seen at a scale will not appear above. Decode it here and check its recalls.</p>
+      <div class="form-grid">
+        <label class="field"><span class="field-label">VIN</span><input name="vin" maxlength="17" placeholder="17 characters" spellcheck="false" /></label>
+      </div>
+      <div class="records-actions">
+        <button class="btn primary" type="submit">Decode and check recalls</button>
+        <span class="muted small" id="vin-status"></span>
+        <p class="form-error" id="vin-error" hidden></p>
+      </div>
+    </form>
+    <div id="vin-result"></div>`;
+
+  wireVinForm();
+}
+
+function wireVinForm() {
+  const form = $('#vin-form');
+  if (!form) return;
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const errorEl = $('#vin-error');
+    const statusEl = $('#vin-status');
+    const out = $('#vin-result');
+    errorEl.hidden = true;
+    if (out) out.innerHTML = '';
+    if (statusEl) statusEl.textContent = 'Looking it up…';
+
+    const vin = String(new FormData(form).get('vin') || '').trim().toUpperCase();
+    try {
+      const res = await fetch('/api/vin?vin=' + encodeURIComponent(vin));
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || 'Could not decode that VIN.');
+      if (statusEl) statusEl.textContent = '';
+      if (out) {
+        out.innerHTML = `
+          <div class="basic ${body.recallCount ? 'over' : ''}">
+            <div class="basic-head">
+              <h3>${esc([body.year || '', body.make || '', body.model || ''].filter(Boolean).join(' ') || body.vin)}</h3>
+              <span class="${body.recallCount ? 'badge-alert' : 'basic-pct'}">${body.recallCount ? body.recallCount + ' recall' + (body.recallCount === 1 ? '' : 's') : 'no recalls'}</span>
+            </div>
+            <p class="measure">VIN ${esc(body.vin)}${body.engine ? ' · ' + esc(body.engine) : ''}${body.brake ? ' · ' + esc(body.brake) + ' brakes' : ''}</p>
+            ${recallList(body.recalls)}
+          </div>`;
+      }
+    } catch (err) {
+      if (statusEl) statusEl.textContent = '';
+      errorEl.textContent = err.message;
+      errorEl.hidden = false;
+    }
+  });
 }
 
 async function loadReport(dot) {
   const errorEl = $('#error');
   errorEl.hidden = true;
+
+  // A first lookup reads FMCSA, MOTUS, the SMS tables and SAFER, so the button says what is
+  // happening instead of looking dead for a few seconds.
+  const button = $('#lookup button[type="submit"]');
+  const label = button ? button.textContent : '';
+  if (button) {
+    button.disabled = true;
+    button.textContent = 'Checking…';
+  }
 
   try {
     const res = await fetch('/api/report/' + encodeURIComponent(dot));
@@ -640,6 +937,11 @@ async function loadReport(dot) {
   } catch (err) {
     errorEl.textContent = 'Could not reach the server. Try again.';
     errorEl.hidden = false;
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = label;
+    }
   }
 }
 

@@ -30,7 +30,8 @@ Severity meanings:
 | 7 | Out-of-service order | `out_of_service_date` is set on the SAFER snapshot | critical | — | FMCSA SAFER snapshot |
 | 8 | Crash record, 24 months | fatal or injury crashes in the SAFER window | critical if fatal, warning for injury | — | FMCSA SAFER snapshot (24 months) |
 | 9 | New-entrant safety audit | authority granted, and the audit window has not closed more than a year ago | warning once the 18-month window is open, else upcoming | authority granted + 18 months | 49 CFR 385.308 |
-| 10–16 | Seven CSA BASICs | percentile ≥ 65 | critical at ≥ 80, warning from 65 | — | FMCSA Safety Measurement System |
+| 10–16 | Seven CSA BASICs | FMCSA's SMS alert flag is set on the BASIC, or a recorded percentile is ≥ 65 | critical at ≥ 80, warning otherwise | — | FMCSA Safety Measurement System |
+| 23 | Repeat violation | the same violation code is written three or more times in the 24-month window | warning | — | FMCSA SMS violation records |
 
 The seven BASICs are Unsafe Driving, Hours-of-Service Compliance, Driver Fitness, Controlled Substances /
 Alcohol, Vehicle Maintenance, Hazardous Materials Compliance and the Crash Indicator. Each row carries a short
@@ -51,7 +52,7 @@ Alcohol, Vehicle Maintenance, Hazardous Materials Compliance and the Crash Indic
 
 When a lookup leaves fields that no public FMCSA source publishes — the insurance renewal date, UCR and IRP
 years, driver qualification dates, and BOC-3 or the grant date when MOTUS has no record — the report adds one
-warning item that lists exactly what to confirm. It is not counted among the twenty-two checks, and its
+warning item that lists exactly what to confirm. It is not counted among the twenty-three checks, and its
 wording says these items are not confirmed rather than treating them as findings.
 
 Since MOTUS is read on every lookup, the BOC-3 filing and the authority grant date are usually no longer in
@@ -84,9 +85,9 @@ unverified = missing(insurance_expiry, ucr_year, irp_year, boc3_filed, authority
 ```
 
 That is why an untouched live record always reads *Needs attention* and can reach *Ready* only after the carrier
-supplies its own dates. CSA BASIC percentiles are deliberately not in the list: FMCSA does not publish them for
-anonymous queries, so the Safety tab shows the SAFER counts and marks the percentiles "no data" rather than
-blocking every carrier forever.
+supplies its own dates. CSA percentiles are deliberately not in the list: FMCSA does not publish the percentile
+rank for anonymous queries. The measure and FMCSA's own alert flag *are* published, so the Safety tab shows those
+— a BASIC is flagged from the alert, never from an estimated rank.
 
 ## Scoring
 

@@ -31,6 +31,7 @@ decision: the fields below are enough to compute every deadline, and nothing bel
 | `out_of_service_date` | TEXT | date of an out-of-service order, null when none |
 | `safety_json` | TEXT | SAFER 24-month inspection and crash counts (see below) |
 | `motus_json` | TEXT | MOTUS filings: coverage on file vs required, BOC-3 agent, grant date, orders (see below) |
+| `sms_json` | TEXT | SMS snapshot: measure and alert per BASIC, inspection and OOS totals, recent inspections and violations, repeat codes, crashes, VINs (see 0d) |
 | `checked_at` | TEXT | ISO timestamp of the last FMCSA lookup |
 
 `safety_json` holds the SAFER snapshot counts: `inspectionsTotal`, `vehicleInspections`, `driverInspections`,
@@ -173,6 +174,39 @@ Notes that matter when reading the result:
   retry a 429 once after 400 ms.
 - A carrier stored before this source existed is refreshed once (at most hourly) so the filings appear without a
   manual re-lookup.
+
+### 0d. Safety Measurement System (default, no credentials)
+
+FMCSA publishes the SMS input files as Socrata tables on the same portal, so the report can show real CSA data
+by USDOT number with no key. `worker/sms.js` reads four of them:
+
+| Dataset | ID | What is read |
+| --- | --- | --- |
+| SMS AB PassProperty | `4y6x-dmck` | one row per carrier: inspection and out-of-service totals, plus a measure and alert flag per BASIC |
+| SMS Input – Inspection | `rbkj-cgst` | date, state, level, VIN, plate, per-BASIC violation counts, OOS totals |
+| SMS Input – Violation | `8mt8-2mdr` | violation code, BASIC, severity and OOS weights, `section_desc` in plain English |
+| SMS Input – Crash | `4wxs-vbns` | report date, state, fatalities, injuries, tow-away, weather, road surface, citation |
+
+Notes that matter when reading the result:
+
+- The **percentile rank** is not in these tables. What is published is the measure and FMCSA's own alert flag, so
+  the report shows those and says plainly that the rank is not published, rather than estimating one.
+- Dates are `DD-MON-YY` text, which SoQL cannot order or range-filter, so the last 26 months are written out as
+  month tokens and the rows are sorted here. Inspections and violations are requested newest first so a large
+  carrier's row cap keeps its recent activity.
+- The hazmat BASIC and the Crash Indicator are not columns in `4y6x-dmck`. Crashes are reported from the crash
+  table directly; the indicator itself is not recomputed.
+- The VINs on the carrier's inspections are the equipment list: no typing, and no separate asset register.
+- A week is soon enough to refresh, since the SMS tables are a monthly snapshot.
+
+### 0e. NHTSA equipment and recalls (default, no credentials)
+
+- `GET https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues/{vin}?format=json` — VIN to make, model, model
+  year, body class, GVWR and brake system.
+- `GET https://api.nhtsa.gov/recalls/recallsByVehicle?make=&model=&modelYear=` — every safety campaign NHTSA has
+  for that vehicle. Campaign dates arrive day-first (`19/12/2019`) and are converted to ISO before display.
+- A fleet of identical tractors costs one recall request: decodes are grouped by make, model and year.
+- Recalls are a maintenance obligation, not an FMCSA compliance item, so they never affect the readiness score.
 
 ### 1. QCMobile API (optional enrichment)
 
