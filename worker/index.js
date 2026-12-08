@@ -3,6 +3,7 @@ import { buildReport } from './rules.js';
 import { fetchCarrierFromFmcsa } from './fmcsa.js';
 import { fetchDieselPrice } from './fuel.js';
 import { buildEquipment, lookupVin, VIN_RE } from './equipment.js';
+import { fetchSms } from './sms.js';
 
 const JSON_HEADERS = {
   'content-type': 'application/json; charset=utf-8',
@@ -60,26 +61,36 @@ async function readJson(request) {
 const MOTUS_BACKFILL_MS = 60 * 60 * 1000;
 // The SMS tables are a monthly snapshot, so a week is soon enough to look again.
 const SMS_REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
+// The hour guard keeps a failing SMS lookup from being retried on every page view. A snapshot
+// with no measures (the one query that timed out) is retried hourly rather than being shown
+// as "no data" for a week.
+const SMS_RETRY_MS = 60 * 60 * 1000;
 
+function safetyAge(sms) {
+  return sms && sms.checkedAt ? Date.now() - Date.parse(sms.checkedAt) : Infinity;
+}
+
+function safetyFresh(sms) {
+  if (!sms) return false;
+  return sms.totals === null ? safetyAge(sms) < SMS_RETRY_MS : safetyAge(sms) < SMS_REFRESH_MS;
+}
+
+// The registration record only: census, SAFER and MOTUS. The SMS tables are read by
+// loadSafety, so a first lookup paints as soon as the quick feeds answer.
 async function loadCarrier(store, dot, env) {
   const existing = await store.getCarrier(dot);
   if (existing) {
     const checkedAt = existing.carrier.checked_at ? Date.parse(existing.carrier.checked_at) : 0;
     const age = Date.now() - (Number.isFinite(checkedAt) ? checkedAt : 0);
     const missingFilings = !existing.carrier.motus && age > MOTUS_BACKFILL_MS;
-    // A record stored before the SMS tables were read has no safety history yet, or has a
-    // snapshot from last month; both are refreshed rather than shown stale.
-    const smsAge = existing.carrier.sms && existing.carrier.sms.checkedAt ? Date.now() - Date.parse(existing.carrier.sms.checkedAt) : Infinity;
-    // The hour guard keeps a failing SMS lookup from being retried on every page view.
-    // A snapshot with no measures (the one query that timed out) is retried hourly rather than
-    // being shown as "no data" for a week.
-    const partialSafety = Boolean(existing.carrier.sms) && existing.carrier.sms.totals === null;
-    const staleSafety = (!(smsAge < SMS_REFRESH_MS) || partialSafety) && age > MOTUS_BACKFILL_MS;
-    if (!missingFilings && !staleSafety) return existing;
+    if (!missingFilings) return existing;
   }
 
-  const record = await fetchCarrierFromFmcsa(dot, env);
+  const record = await fetchCarrierFromFmcsa(dot, env, { safety: false });
   if (!record) return existing || null;
+  // The safety snapshot has its own refresh route; saving the registration record must not
+  // erase the one already stored.
+  if (existing && existing.carrier.sms && !record.carrier.sms) record.carrier.sms = existing.carrier.sms;
   if (store.saveCarrier) {
     try {
       await store.saveCarrier(record);
@@ -91,11 +102,35 @@ async function loadCarrier(store, dot, env) {
   return (await store.getCarrier(dot)) || existing || null;
 }
 
+// The safety half of the report: the four FMCSA SMS tables, read once the page is already up.
+// Returns the stored record unchanged when its snapshot is still fresh or when the lookup
+// fails, so a Socrata outage never blanks a record that was read yesterday.
+async function loadSafety(store, dot, env) {
+  const existing = await store.getCarrier(dot);
+  if (!existing) return null;
+  if (safetyFresh(existing.carrier.sms)) return existing;
+
+  const sms = await fetchSms(dot);
+  if (!sms) return existing;
+  if (store.saveSms) {
+    try {
+      await store.saveSms(dot, sms);
+    } catch (error) {
+      console.error('Could not save safety snapshot', dot, error && error.message);
+      return existing;
+    }
+  }
+  return (await store.getCarrier(dot)) || { ...existing, carrier: { ...existing.carrier, sms } };
+}
+
 function shapeReport(record) {
   const report = buildReport(record);
   report.dataSource = record.carrier.live || record.carrier.source || 'fmcsa-public';
   report.checkedAt = record.carrier.checked_at || new Date().toISOString();
   if (record.carrier.safety) report.safety = record.carrier.safety;
+  // The page renders now and asks for /safety next; this tells it whether to. A genuinely
+  // empty SMS record counts as answered, so it is not refetched on every page view.
+  report.safetyPending = !safetyFresh(record.carrier.sms);
   return report;
 }
 
@@ -352,7 +387,10 @@ async function handleApi(request, env, url) {
     const dot = digitsOnly(decodeURIComponent(equipmentMatch[1]));
     if (!dot) return json({ error: 'Enter a USDOT number (digits only).' }, 400);
     const store = await getStore(env);
-    const record = await store.getCarrier(dot);
+    let record = await store.getCarrier(dot);
+    // The truck list is built from VINs in the safety snapshot. Opening this tab before the
+    // report has finished reading it would otherwise show no trucks at all, so read it here.
+    if (record && !record.carrier.sms) record = (await loadSafety(store, dot, env)) || record;
     const vins = record && record.carrier && record.carrier.sms ? record.carrier.sms.vins : [];
     return json(await buildEquipment(vins));
   }
@@ -383,6 +421,21 @@ async function handleApi(request, env, url) {
     }
 
     return json(shapeReport(record));
+  }
+
+  // The safety tab fills in behind the report: four SMS tables take about seven seconds on
+  // a large carrier, and the score, calendar and records do not need them.
+  const safetyMatch = path.match(/^\/api\/carrier\/([^/]+)\/safety$/);
+  if (safetyMatch && request.method === 'GET') {
+    const dot = digitsOnly(decodeURIComponent(safetyMatch[1]));
+    if (!dot) return json({ error: 'Enter a USDOT number (digits only).' }, 400);
+    const store = await getStore(env);
+    const record = await loadSafety(store, dot, env);
+    if (!record) return json({ error: 'No record found for USDOT ' + dot }, 404);
+    const report = shapeReport(record);
+    // The client shows "could not read it just now" rather than leaving the tab spinning.
+    if (!record.carrier.sms) report.safetyError = true;
+    return json(report);
   }
 
   const profileMatch = path.match(/^\/api\/carrier\/([^/]+)\/profile$/);

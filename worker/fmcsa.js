@@ -327,7 +327,7 @@ function saferOnlyRecord(safer) {
   };
 }
 
-async function request(url, timeoutMs = 12000, accept = 'application/json') {
+async function request(url, timeoutMs = 8000, accept = 'application/json') {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -403,11 +403,15 @@ async function fromPublicData(dot) {
   return null;
 }
 
-export async function fetchCarrierFromFmcsa(dot, env) {
-  // MOTUS and the SMS tables run alongside the census/SAFER lookup rather than after it,
-  // so the whole record still resolves in about one round trip.
+// `safety: false` skips the SMS tables entirely. A first lookup used to wait for all four of
+// them (7 seconds on a large carrier) before the report could paint, so the report is built
+// from the registration feeds alone and /api/carrier/:dot/safety fills the safety tab in
+// afterwards.
+export async function fetchCarrierFromFmcsa(dot, env, { safety = true } = {}) {
+  // MOTUS runs alongside the census/SAFER lookup rather than after it, so the whole record
+  // still resolves in about one round trip.
   const motusPromise = fetchMotusFilings(dot);
-  const smsPromise = fetchSms(dot);
+  const smsPromise = safety ? fetchSms(dot) : null;
   // The census and SAFER lookups run at the same time as MOTUS and the SMS tables; awaiting
   // them in sequence added the whole SAFER round trip to every first lookup.
   const publicPromise = env && env.FMCSA_WEBKEY ? null : fromPublicData(dot);
@@ -419,6 +423,8 @@ export async function fetchCarrierFromFmcsa(dot, env) {
   const record = base || motusOnlyRecord(dot, motus);
   if (!record) return null;
 
+  const merged = applyMotus(record, motus);
+  if (!safety) return merged;
   // An unreachable SMS table is recorded as "no data" rather than blocking the report.
-  return applySms(applyMotus(record, motus), sms || emptySms());
+  return applySms(merged, sms || emptySms());
 }

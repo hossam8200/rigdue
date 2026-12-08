@@ -233,6 +233,14 @@ function memoryStore() {
       delete row.sms;
       carriers.set(String(row.dot), row);
     },
+    // The safety snapshot is written on its own, after the report is already on screen, so it
+    // must not touch checked_at (that is the registration record's age).
+    async saveSms(dot, sms) {
+      const row = carriers.get(String(dot));
+      if (!row) return false;
+      row.sms_json = sms ? JSON.stringify(sms) : null;
+      return true;
+    },
     async saveProfile(dot, fields) {
       const key = String(dot);
       const next = { ...(profiles.get(key) || {}), ...pick(fields, PROFILE_FIELDS), dot: key, updated_at: new Date().toISOString() };
@@ -329,6 +337,12 @@ function d1Store(db) {
           `INSERT INTO carriers (${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')}) ON CONFLICT(dot) DO UPDATE SET ${updates}`,
         )
         .bind(...columns.map((c) => values[c] ?? null))
+        .run();
+    },
+    async saveSms(dot, sms) {
+      await db
+        .prepare('UPDATE carriers SET sms_json = ? WHERE dot = ?')
+        .bind(sms ? JSON.stringify(sms) : null, String(dot))
         .run();
     },
     async saveProfile(dot, fields) {

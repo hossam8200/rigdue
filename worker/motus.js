@@ -27,7 +27,7 @@ const DATASETS = {
   insurance: 'x96h-evps',
 };
 
-async function rows(dataset, query, timeoutMs = 12000) {
+async function rows(dataset, query, timeoutMs = 8000) {
   const url = `${BASE}/${dataset}.json?${query}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);

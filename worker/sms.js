@@ -32,7 +32,7 @@ const DATASETS = {
 // is complete.
 // Socrata answers these in three to four seconds each at these sizes; asking for a column
 // subset made it slower, not faster, so the limits are the only lever that matters.
-const LIMITS = { inspections: 400, violations: 800, crashes: 120 };
+const LIMITS = { inspections: 400, violations: 800, crashes: 60 };
 
 const MONTHS = {
   JAN: '01', FEB: '02', MAR: '03', APR: '04', MAY: '05', JUN: '06',

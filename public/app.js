@@ -1,6 +1,9 @@
 const $ = (sel) => document.querySelector(sel);
 
 const state = { report: null, carriers: [], fuel: undefined };
+// The safety tables are read after the report is on screen, so this tracks the one lookup in
+// flight and which carrier it belongs to.
+const safetyState = { dot: null, loading: false };
 
 const SEV_LABEL = { critical: 'Critical', warning: 'Warning', info: 'Upcoming' };
 
@@ -746,13 +749,23 @@ function renderCsa(report) {
     </div>`
     : '';
 
+  // The report paints before the four SMS tables answer, so an absent snapshot is "still
+  // reading" until the page learns otherwise — never "no safety record".
+  const pending = !sms && report.safetyPending;
+  const failed = !sms && report.safetyError;
   const empty = !sms || !sms.available || !sms.totals;
+  const status = pending
+    ? '<div class="empty">Reading this carrier’s FMCSA Safety Measurement System record — inspections, violations and crashes take a few seconds, and the readiness score may move once they land. Everything else on this report is already up.</div>'
+    : failed
+      ? '<div class="empty">FMCSA did not answer the safety lookup just now. The rest of the report is up; reload to try this tab again.</div>'
+      : empty
+        ? '<div class="empty">FMCSA has no SMS record for this carrier yet, usually because there are no roadside inspections in the 24-month window.</div>'
+        : rows + crashBlock;
+
   $('#panel-csa').innerHTML =
     renderSafetyStrip(report) +
     renderSmsStrip(sms) +
-    (empty
-      ? '<div class="empty">FMCSA has no SMS record for this carrier yet, usually because there are no roadside inspections in the 24-month window.</div>'
-      : rows + crashBlock) +
+    status +
     inspectionBlock +
     repeatBlock +
     `<p class="muted" style="font-size:12px">Measures, alert flags and the inspections behind them come from the FMCSA Safety Measurement System published as open data. FMCSA does not publish the percentile rank for anonymous queries, so this tab shows the measure and FMCSA's own alert rather than a rank it would have to invent.</p>`;
@@ -912,12 +925,34 @@ function wireVinForm() {
   });
 }
 
+// The safety half of the report, requested once the page has painted. It returns the whole
+// report again (the score depends on FMCSA's BASIC alerts), so the page simply repaints.
+async function loadSafety(dot) {
+  if (safetyState.loading && safetyState.dot === dot) return;
+  safetyState.dot = dot;
+  safetyState.loading = true;
+  try {
+    const res = await fetch('/api/carrier/' + encodeURIComponent(dot) + '/safety');
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || 'Safety lookup failed');
+    // The reader may have looked up a different carrier while this was in flight.
+    if (state.report && state.report.dot === dot) renderReport(body, { scroll: false });
+  } catch (err) {
+    if (state.report && state.report.dot === dot) {
+      state.report.safetyError = true;
+      renderCsa(state.report);
+    }
+  } finally {
+    safetyState.loading = false;
+  }
+}
+
 async function loadReport(dot) {
   const errorEl = $('#error');
   errorEl.hidden = true;
 
-  // A first lookup reads FMCSA, MOTUS, the SMS tables and SAFER, so the button says what is
-  // happening instead of looking dead for a few seconds.
+  // A first lookup reads the FMCSA census, MOTUS and SAFER; the SMS tables are requested after
+  // the report renders, so the button says what is happening rather than looking dead.
   const button = $('#lookup button[type="submit"]');
   const label = button ? button.textContent : '';
   if (button) {
@@ -934,6 +969,7 @@ async function loadReport(dot) {
       return;
     }
     renderReport(body);
+    if (body.safetyPending) loadSafety(body.dot);
   } catch (err) {
     errorEl.textContent = 'Could not reach the server. Try again.';
     errorEl.hidden = false;

@@ -11,7 +11,8 @@ GET /                        -> env.ASSETS (public/index.html)
 GET /api/health              -> store probe
 GET /api/fuel                -> EIA weekly diesel price (cached six hours)
 GET /api/carriers            -> store.listCarriers()
-GET /api/report/264184       -> store.getCarrier() -> FMCSA adapter + save if missing -> buildReport()
+GET /api/report/264184       -> store.getCarrier() -> census/SAFER/MOTUS + save if missing -> buildReport()
+GET /api/carrier/264184/safety -> the four SMS tables (skipped when the stored snapshot is fresh) -> buildReport()
 anything else (404, GET)     -> index.html (single page, hash routing)
 ```
 

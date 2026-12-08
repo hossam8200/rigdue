@@ -198,6 +198,11 @@ Notes that matter when reading the result:
   table directly; the indicator itself is not recomputed.
 - The VINs on the carrier's inspections are the equipment list: no typing, and no separate asset register.
 - A week is soon enough to refresh, since the SMS tables are a monthly snapshot.
+- The four tables are read by `GET /api/carrier/<dot>/safety`, after the report has already rendered, because
+  they are the slowest part of a first lookup (about 7 seconds on a large carrier). The report paints from the
+  census, SAFER and MOTUS alone and the safety tab fills in behind it; the score is recomputed when it lands,
+  because FMCSA's BASIC alerts are part of it. The snapshot is saved on its own so the refresh never disturbs the
+  registration record's age.
 
 ### 0e. NHTSA equipment and recalls (default, no credentials)
 
