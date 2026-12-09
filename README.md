@@ -31,6 +31,15 @@ The deployed hostname still carries the project's first working title, *truckfil
 - **Readiness score** — 0–100 with a *Ready / Needs attention / Action needed* grade.
 - **Accounts** — register with an email and password. A signed-in lookup joins your own carrier list, and those
   carriers accept your dates without the shared edit code. Reading a report needs no account.
+- **Dashboard** — every carrier on the account, sorted by score, with its next deadline.
+- **Calendar subscription** — one private `.ics` link that puts every deadline into Google Calendar, Outlook or
+  the phone calendar.
+- **Done tracking** — tick an item off and the score is recomputed from what is left; the rule itself is untouched.
+- **Reset and confirmation email** — a one-use link for a forgotten password, and an address confirmation.
+- **Team seats** — invite a dispatcher, a spouse or a bookkeeper as an editor or a viewer.
+- **Export** — the gap list as CSV or JSON, and a print sheet headed with the account.
+- **Printable checklists** — the driver qualification file and the new-entrant audit, on two sheets.
+- **Monday digest** — a weekly email of what is due in the next 30 days, sent by a Cron Trigger.
 - **Severity-ranked gaps** — what is wrong, why it costs money, and what to do, each with its regulatory source.
 - **Twelve-month calendar** — every dated obligation for the next year, in the order it will hit.
 - **Your records** — the dates FMCSA never publishes (insurance expiry, UCR and IRP years, BOC-3, authority grant) plus CDL, medical card, MVR and Clearinghouse dates per driver. Entering them turns the gap list into a real expiry calendar and lifts the score cap.
@@ -65,7 +74,16 @@ shim, and falls back to an in-memory store when no D1 binding is present.
 | `POST` | `/api/auth/register` | create an account with email and password; starts a session |
 | `POST` | `/api/auth/login` | sign in and start a session |
 | `POST` | `/api/auth/logout` | end the session and clear the cookie |
-| `GET` | `/api/auth/me` | the signed-in account and its carriers, or `{ user: null }` |
+| `GET` | `/api/auth/me` | the signed-in account, its carriers and its calendar link, or `{ user: null }` |
+| `POST` | `/api/auth/forgot` | create a password-reset link (emailed when `RESEND_API_KEY` is set) |
+| `POST` | `/api/auth/reset` | set a new password from a reset link |
+| `POST` | `/api/auth/verify` | confirm an address from a one-use link |
+| `GET` | `/api/dashboard` | each carrier on the account with score, grade, next deadline |
+| `GET` | `/api/calendar/:token.ics` | every deadline as a calendar file (no cookie; the token is the key) |
+| `GET` | `/api/export/:dot.csv` | the gap list as CSV (or `.json`) |
+| `PUT` `DELETE` | `/api/carrier/:dot/done/:key` | tick an item off, or put it back |
+| `GET` `POST` | `/api/team`, `/api/team/invite`, `/api/team/accept`, `/api/team/remove` | seats |
+| `GET` | `/api/digest/preview` | the Monday email as text |
 | `GET` | `/api/report/:dot` | the full report for one USDOT number (404 if unknown) |
 | `PUT` | `/api/carrier/:dot/profile` | save insurance expiry and carrier, UCR/IRP year, BOC-3 status and agent, authority grant date; returns the rebuilt report |
 | `POST` | `/api/carrier/:dot/drivers` | add a driver with CDL, medical card, MVR and Clearinghouse dates |
@@ -102,6 +120,9 @@ Bindings:
   public census feed; when this secret is set, the QCMobile API is tried first and the public feed is the fallback.
 - **`EDIT_CODE`** — the code that opens writes (records and drivers). Set as a Worker secret; the interface offers
   an edit-code field and remembers it in that browser. Unset means every write is refused, so set it before use.
+- **Cron Trigger** — `0 13 * * 1` in `wrangler.jsonc` runs the Monday digest for every account that has
+  carriers and has not turned it off. It emails through `RESEND_API_KEY`; without that key it logs one line
+  and sends nothing.
 - **`EIA_API_KEY`** — optional secret. Without it the weekly diesel price is read from the EIA's public weekly
   page; with a free key from <https://www.eia.gov/opendata/register.php> the same series is read from the v2 API.
 - **`RESEND_API_KEY`** — optional secret. When set, `POST /api/contact` emails each submission to
@@ -120,6 +141,7 @@ worker/sms.js       SMS open data: measure and alert per BASIC, inspections, vio
 worker/equipment.js NHTSA vPIC VIN decode and recall campaigns
 worker/fuel.js      weekly U.S. diesel price: EIA v2 API when a key is set, public page otherwise
 worker/auth.js      passwords (PBKDF2-SHA-256), session tokens and cookies
+worker/calendar.js  the .ics calendar file and the weekly digest text
 public/             index.html, styles.css, app.js — the interface, no framework, no build
 scripts/dev.mjs     dependency-free local server
 deploy.json         Workers manifest

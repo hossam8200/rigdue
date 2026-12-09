@@ -154,6 +154,7 @@ function renderReport(report, { scroll = true } = {}) {
     c.powerUnits ? c.powerUnits + ' power units' : null,
     c.drivers ? c.drivers + ' drivers' : null,
     'authority: ' + c.authorityStatus.replace(/_/g, ' '),
+    authState.user ? 'prepared for ' + authState.user.email : null,
   ]
     .filter(Boolean)
     .join('  ·  ');
@@ -178,14 +179,20 @@ function renderReport(report, { scroll = true } = {}) {
 
 function renderGaps(report) {
   if (!report.gaps.length) {
+    const doneNote = report.doneCount
+      ? `<p class="muted small">${report.doneCount} item${report.doneCount === 1 ? '' : 's'} marked done. <button class="text-link" type="button" id="show-done">Show them again</button></p>`
+      : '';
     $('#panel-overview').innerHTML =
-      '<div class="empty">Nothing overdue and nothing due in the next 12 months. That is rare — check the calendar anyway.</div>';
+      '<div class="empty">Nothing overdue and nothing due in the next 12 months. That is rare — check the calendar anyway.</div>' +
+      doneNote;
+    wireDoneControls(report);
     return;
   }
 
-  $('#panel-overview').innerHTML = report.gaps
-    .map(
-      (g) => `
+  $('#panel-overview').innerHTML =
+    report.gaps
+      .map(
+        (g) => `
     <article class="gap sev-${g.severity}">
       <div class="bar"></div>
       <div class="gap-body">
@@ -201,10 +208,53 @@ function renderGaps(report) {
             : '<span class="due-pill over">now</span>'
         }
         <span class="source">${esc(g.source)}</span>
+        ${authState.user ? `<button class="btn tiny done-btn" type="button" data-done="${esc(g.key)}">Mark done</button>` : ''}
       </div>
     </article>`,
-    )
-    .join('');
+      )
+      .join('') +
+    (report.doneCount
+      ? `<p class="muted small done-note">${report.doneCount} item${report.doneCount === 1 ? '' : 's'} marked done on this account. <button class="text-link" type="button" id="show-done">Show them again</button></p>`
+      : '');
+
+  wireDoneControls(report);
+}
+
+function wireDoneControls(report) {
+  document.querySelectorAll('#panel-overview [data-done]').forEach((button) => {
+    button.addEventListener('click', () => setDone(button.dataset.done, true));
+  });
+  const show = $('#show-done');
+  if (show) {
+    show.addEventListener('click', async () => {
+      const keys = report.doneKeys || [];
+      await Promise.all(
+        keys.map((key) =>
+          fetch('/api/carrier/' + encodeURIComponent(report.dot) + '/done/' + encodeURIComponent(key), { method: 'DELETE' }),
+        ),
+      );
+      loadReport(report.dot);
+    });
+  }
+}
+
+async function setDone(key, on) {
+  if (!state.report) return;
+  try {
+    const res = await fetch(
+      '/api/carrier/' + encodeURIComponent(state.report.dot) + '/done/' + encodeURIComponent(key),
+      { method: on ? 'PUT' : 'DELETE' },
+    );
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || 'Could not save that.');
+    renderReport(body, { scroll: false });
+    selectTab('overview');
+    loadDashboard();
+  } catch (err) {
+    const errorEl = $('#error');
+    errorEl.textContent = err.message;
+    errorEl.hidden = false;
+  }
 }
 
 function renderCalendar(report) {
@@ -973,7 +1023,10 @@ async function loadReport(dot) {
     renderReport(body);
     if (body.safetyPending) loadSafety(body.dot);
     // The lookup just joined this account's list, so the chips and the account panel move.
-    if (authState.user) loadChips();
+    if (authState.user) {
+      loadChips();
+      loadDashboard();
+    }
   } catch (err) {
     errorEl.textContent = 'Could not reach the server. Try again.';
     errorEl.hidden = false;
@@ -1027,7 +1080,229 @@ async function loadAuth() {
     authState.user = null;
   }
   paintAccount();
+
+  if (authState.user) {
+    // A team invite opened before signing in is accepted now, once there is an account to link.
+    const pending = (() => {
+      try {
+        return sessionStorage.getItem('rigdue-invite');
+      } catch {
+        return null;
+      }
+    })();
+    if (pending) {
+      try {
+        sessionStorage.removeItem('rigdue-invite');
+      } catch {
+        /* private mode */
+      }
+      try {
+        await fetch('/api/team/accept', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ token: pending }),
+        });
+      } catch {
+        /* the notice below still explains what to do */
+      }
+    }
+    await loadAccount();
+  }
   await loadChips();
+}
+
+function notice(text) {
+  const box = $('#account-notice');
+  if (!box) return;
+  $('#account-notice-text').textContent = text || '';
+  box.hidden = !text;
+}
+
+function roleLabel(role) {
+  return role === 'viewer' ? 'view only' : 'editor';
+}
+
+function paintDashboard(rows) {
+  const el = $('#account-dashboard');
+  if (!el) return;
+  if (!rows.length) {
+    el.innerHTML = '<div class="empty">No carriers yet. Check a USDOT number and it appears here.</div>';
+    return;
+  }
+  el.innerHTML = rows
+    .map(
+      (r) => `
+    <article class="dash-card">
+      <div class="dash-score ${esc(r.grade)}">${r.score}</div>
+      <div class="dash-body">
+        <h3>${esc(r.legalName)}</h3>
+        <p class="muted small">USDOT ${esc(r.dot)} · ${esc(r.gradeLabel)} · ${esc(roleLabel(r.role))}${
+          r.doneCount ? ' · ' + r.doneCount + ' done' : ''
+        }</p>
+        <p class="small">${
+          r.next
+            ? esc(r.next.title) + ' — ' + fmtDate(r.next.dueDate) + ' (' + dayLabel(r.next.daysLeft) + ')'
+            : 'Nothing due in the next 12 months.'
+        }</p>
+      </div>
+      <button class="btn ghost" type="button" data-open="${esc(r.dot)}">Open</button>
+    </article>`,
+    )
+    .join('');
+  el.querySelectorAll('[data-open]').forEach((button) => {
+    button.addEventListener('click', () => {
+      window.location.hash = '#check';
+      $('#dot').value = button.dataset.open;
+      loadReport(button.dataset.open);
+    });
+  });
+}
+
+function paintTeam(data) {
+  const el = $('#team-list');
+  if (!el) return;
+  const members = (data && data.members) || [];
+  const invites = (data && data.invites) || [];
+  const rows = [
+    ...members.map(
+      (m) => `<li>${esc(m.email)} <span class="muted small">${esc(m.role || 'editor')}</span>
+        <button class="text-link" type="button" data-remove="${esc(m.userId)}">Remove</button></li>`,
+    ),
+    ...invites.map(
+      (i) => `<li>${esc(i.email)} <span class="muted small">invited · ${esc(i.role || 'editor')}</span></li>`,
+    ),
+  ];
+  el.innerHTML = rows.length ? rows.join('') : '<li class="muted small">Only you so far.</li>';
+  el.querySelectorAll('[data-remove]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      await fetch('/api/team/remove', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ userId: Number(button.dataset.remove) }),
+      });
+      await loadAccount();
+    });
+  });
+}
+
+function paintChanges(changes) {
+  const el = $('#change-list');
+  if (!el) return;
+  el.innerHTML = changes.length
+    ? changes
+        .map(
+          (c) => `<li><b>${esc(c.field.replace(/_/g, ' '))}</b> on USDOT ${esc(c.dot)}: ${esc(c.oldValue ?? 'empty')} → ${esc(
+            c.newValue ?? 'empty',
+          )} <span class="muted small">${esc(String(c.createdAt || '').slice(0, 10))}</span></li>`,
+        )
+        .join('')
+    : '<li class="muted small">No changes recorded yet.</li>';
+}
+
+async function loadDashboard() {
+  if (!authState.user) return;
+  try {
+    const res = await fetch('/api/dashboard');
+    const body = await res.json();
+    paintDashboard(body.carriers || []);
+  } catch {
+    /* keep the last cards */
+  }
+}
+
+async function loadAccount() {
+  if (!authState.user) return;
+  try {
+    const [dash, team, changes, cal] = await Promise.all([
+      fetch('/api/dashboard').then((r) => r.json()),
+      fetch('/api/team').then((r) => r.json()),
+      fetch('/api/account/changes').then((r) => r.json()),
+      fetch('/api/account/calendar').then((r) => r.json()),
+    ]);
+    paintDashboard(dash.carriers || []);
+    paintTeam(team);
+    paintChanges(changes.changes || []);
+
+    const url = cal.url || '';
+    const urlEl = $('#calendar-url');
+    if (urlEl) urlEl.textContent = url || 'Not created yet.';
+    const copy = $('#calendar-copy');
+    if (copy) copy.dataset.url = url;
+
+    const first = (dash.carriers || [])[0];
+    const exportLink = $('#export-link');
+    if (exportLink && first) {
+      exportLink.href = '/api/export/' + encodeURIComponent(first.dot) + '.csv';
+      exportLink.hidden = false;
+      exportLink.title = 'Export USDOT ' + first.dot;
+    }
+
+    const toggle = $('#digest-toggle');
+    if (toggle) toggle.checked = authState.user.digest !== false;
+
+    const verified = $('#account-verified');
+    if (verified) {
+      verified.innerHTML = authState.user.verified
+        ? 'Email confirmed.'
+        : 'Email not confirmed. <button class="text-link" type="button" id="verify-send">Send a confirmation link</button>';
+    }
+  } catch {
+    /* the panel keeps what it had */
+  }
+}
+
+// The links in the hash: a password reset, an email confirmation, a team invitation.
+function authHash() {
+  const match = window.location.hash.match(/^#(reset|verify|invite)=(.+)$/);
+  if (!match) return null;
+  return { kind: match[1], token: decodeURIComponent(match[2]) };
+}
+
+async function handleAuthHash() {
+  const info = authHash();
+  if (!info) return;
+
+  if (info.kind === 'reset') {
+    const form = $('#reset-form');
+    if (form) form.hidden = false;
+    form.dataset.token = info.token;
+    const signedOut = $('#account-signed-out');
+    if (signedOut) signedOut.hidden = true;
+    return;
+  }
+
+  if (info.kind === 'verify') {
+    const res = await fetch('/api/auth/verify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: info.token }),
+    });
+    const body = await res.json();
+    notice(body.ok ? 'Email confirmed. Thank you.' : body.error);
+    history.replaceState(null, '', '#account');
+    if (body.ok) loadAuth();
+    return;
+  }
+
+  if (!authState.user) {
+    try {
+      sessionStorage.setItem('rigdue-invite', info.token);
+    } catch {
+      /* private mode: the link can be opened again after signing in */
+    }
+    notice('Sign in or create an account with the invited address. The carriers appear right after that.');
+    return;
+  }
+
+  const res = await fetch('/api/team/accept', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token: info.token }),
+  });
+  const body = await res.json();
+  notice(body.ok ? `Invitation accepted: ${body.carriers} carriers added as ${body.role}.` : body.error);
+  history.replaceState(null, '', '#account');
+  if (body.ok) loadAuth();
 }
 
 function paintAccount() {
@@ -1123,6 +1398,169 @@ function wireAuth() {
       logout.disabled = false;
     });
   }
+
+  const forgot = $('#forgot-btn');
+  if (forgot) {
+    forgot.addEventListener('click', async () => {
+      const field = $('#login-form [name="email"]');
+      const email = (field && field.value) || window.prompt('Which email address should the reset link go to?');
+      if (!email) return;
+      forgot.disabled = true;
+      try {
+        const res = await fetch('/api/auth/forgot', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email }),
+        });
+        const body = await res.json();
+        notice(
+          body.emailed
+            ? 'If that address has an account, a reset link is on its way. It works once and lasts an hour.'
+            : 'If that address has an account, a reset link was created. Email delivery is not configured on this deployment yet.',
+        );
+      } catch {
+        notice('Could not reach the server. Try again.');
+      } finally {
+        forgot.disabled = false;
+      }
+    });
+  }
+
+  const resetForm = $('#reset-form');
+  if (resetForm) {
+    resetForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const errorEl = resetForm.querySelector('.form-error');
+      const data = new FormData(resetForm);
+      errorEl.hidden = true;
+      if (String(data.get('password') || '') !== String(data.get('confirm') || '')) {
+        errorEl.textContent = 'The two passwords are different.';
+        errorEl.hidden = false;
+        return;
+      }
+      try {
+        const res = await fetch('/api/auth/reset', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ token: resetForm.dataset.token, password: data.get('password') }),
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error || 'Could not save the password.');
+        resetForm.reset();
+        resetForm.hidden = true;
+        history.replaceState(null, '', '#account');
+        notice('Password saved. Sign in with the new one.');
+      } catch (err) {
+        errorEl.textContent = err.message;
+        errorEl.hidden = false;
+      }
+    });
+  }
+
+  const teamForm = $('#team-form');
+  if (teamForm) {
+    teamForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const data = new FormData(teamForm);
+      const status = $('#team-status');
+      status.textContent = 'Sending…';
+      try {
+        const res = await fetch('/api/team/invite', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email: data.get('email'), role: data.get('role') }),
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error || 'Could not send the invite.');
+        teamForm.reset();
+        status.textContent = body.emailed
+          ? 'Invitation sent.'
+          : 'Invitation ready: ' + body.link + ' — send it yourself, because email is not configured yet.';
+        await loadAccount();
+      } catch (err) {
+        status.textContent = err.message;
+      }
+    });
+  }
+
+  const copy = $('#calendar-copy');
+  if (copy) {
+    copy.addEventListener('click', async () => {
+      const url = copy.dataset.url || '';
+      try {
+        await navigator.clipboard.writeText(url);
+        copy.textContent = 'Copied';
+        setTimeout(() => (copy.textContent = 'Copy link'), 1500);
+      } catch {
+        window.prompt('Copy this link:', url);
+      }
+    });
+  }
+
+  const rotate = $('#calendar-rotate');
+  if (rotate) {
+    rotate.addEventListener('click', async () => {
+      rotate.disabled = true;
+      try {
+        const res = await fetch('/api/account/calendar', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ rotate: true }),
+        });
+        const body = await res.json();
+        const urlEl = $('#calendar-url');
+        if (urlEl) urlEl.textContent = body.url || '';
+        if (copy) copy.dataset.url = body.url || '';
+        notice('New calendar link made. The old link stops working.');
+      } finally {
+        rotate.disabled = false;
+      }
+    });
+  }
+
+  const toggle = $('#digest-toggle');
+  if (toggle) {
+    toggle.addEventListener('change', async () => {
+      await fetch('/api/account/digest', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ on: toggle.checked }),
+      });
+      if (authState.user) authState.user.digest = toggle.checked;
+    });
+  }
+
+  const preview = $('#digest-preview');
+  if (preview) {
+    preview.addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/digest/preview');
+        const body = await res.json();
+        const note = $('#digest-note');
+        if (note) note.textContent = body.subject ? body.subject + '\n\n' + body.text : 'Nothing to send yet.';
+      } catch {
+        /* leave the note */
+      }
+    });
+  }
+
+  document.addEventListener('click', async (event) => {
+    const verify = event.target.closest && event.target.closest('#verify-send');
+    if (!verify) return;
+    verify.disabled = true;
+    try {
+      const res = await fetch('/api/auth/verify/send', { method: 'POST' });
+      const body = await res.json();
+      notice(
+        body.emailed
+          ? 'Confirmation link sent. It lasts an hour.'
+          : 'A confirmation link was created. Email delivery is not configured on this deployment yet.',
+      );
+    } catch {
+      notice('Could not reach the server.');
+    }
+    verify.disabled = false;
+  });
 }
 
 function wireContactForm() {
@@ -1178,14 +1616,27 @@ $('#print-btn').addEventListener('click', () => window.print());
 
 // Top-level views: the compliance check, the product page and the team page. The hash is the
 // source of truth, so /#about and /#about-us can be linked to directly.
-const VIEWS = { app: 'view-app', about: 'view-about', aboutus: 'view-aboutus', account: 'view-account' };
-const VIEW_HASH = { app: '#check', about: '#about', aboutus: '#about-us', account: '#account' };
+const VIEWS = {
+  app: 'view-app',
+  about: 'view-about',
+  aboutus: 'view-aboutus',
+  account: 'view-account',
+  checklists: 'view-checklists',
+};
+const VIEW_HASH = {
+  app: '#check',
+  about: '#about',
+  aboutus: '#about-us',
+  account: '#account',
+  checklists: '#checklists',
+};
 
 function currentView() {
   const hash = window.location.hash;
   if (hash === '#about') return 'about';
   if (hash === '#about-us') return 'aboutus';
-  if (hash === '#account') return 'account';
+  if (hash === '#checklists') return 'checklists';
+  if (hash === '#account' || /^#(reset|verify|invite)=/.test(hash)) return 'account';
   return 'app';
 }
 
@@ -1220,4 +1671,4 @@ wireTabs();
 wireNav();
 wireContactForm();
 wireAuth();
-loadAuth();
+loadAuth().then(handleAuthHash);

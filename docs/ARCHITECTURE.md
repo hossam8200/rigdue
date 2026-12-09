@@ -35,6 +35,7 @@ return `{ error: "Unexpected server error" }` with status 500 rather than leakin
 | `worker/equipment.js` | NHTSA vPIC VIN decode and recall campaigns, cached per isolate | HTTP |
 | `worker/fuel.js` | weekly U.S. diesel price for the cost-per-mile panel; EIA v2 API or its public weekly page, cached six hours | HTTP |
 | `worker/auth.js` | password hashing, session tokens, cookie serialisation | **none — pure** |
+| `worker/calendar.js` | the `.ics` calendar file and the weekly digest text | **none — pure** |
 
 `rules.js` is deliberately pure: `buildReport(record, now = new Date())` takes a carrier record, its drivers
 and its BASIC rows, and returns the report object. That makes the domain logic testable without a database, a
@@ -120,6 +121,23 @@ shared between isolates, so a distributed attempt is only slowed.
 
 The interface puts the two forms on the `#account` view and swaps that view for the signed-in panel. It learns the
 account from `GET /api/auth/me`, never from a value it stores itself.
+
+## Accounts, seats and the calendar
+
+A signed-in account owns three things: a list of carriers (`user_carriers`), a private calendar token, and the
+items it has ticked off (`done_items`). A team invite copies the owner's carriers into the invitee's list with
+`shared_by` set and a role. A `viewer` can open a report and read the calendar, but `writeProblem` refuses a
+profile or driver write. Removing a member deletes the rows that member got from that owner.
+
+`applyDone(report, doneKeys)` in `rules.js` removes ticked gaps and recomputes counts, score and grade with the
+same weights as `buildReport`. The rule itself never changes, so clearing the tick puts the finding back. The
+tick is per account, not per carrier: a spouse and a dispatcher keep their own checklists.
+
+Automation: `worker/calendar.js` turns each carrier's calendar items into `VEVENT`s with a stable UID, so a date
+that moves updates the existing event. `GET /api/calendar/:token.ics` is the only route that reads without a
+cookie — the token is the key, which is why the account page says to treat it like a password. The Monday
+digest runs from a Cron Trigger (`0 13 * * 1`) over every account with carriers, through the same Resend sender
+as the contact form.
 
 ## Deployment
 

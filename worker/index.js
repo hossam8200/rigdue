@@ -1,5 +1,6 @@
 import { getStore } from './store.js';
-import { buildReport } from './rules.js';
+import { applyDone, buildReport } from './rules.js';
+import { buildCalendar, buildDigest } from './calendar.js';
 import { fetchCarrierFromFmcsa } from './fmcsa.js';
 import { fetchDieselPrice } from './fuel.js';
 import { buildEquipment, lookupVin, VIN_RE } from './equipment.js';
@@ -90,7 +91,14 @@ async function writeProblem(request, env, dot, store) {
   }
 
   const user = await currentUser(request, store);
-  if (user && (await store.hasUserCarrier(user.id, dot))) return null;
+  if (user) {
+    const link = await store.getCarrierLink(user.id, dot);
+    if (link) {
+      return link.role === 'viewer'
+        ? { status: 403, error: 'Your account can read this carrier but not change it.' }
+        : null;
+    }
+  }
 
   if (!env.EDIT_CODE && !user) {
     return {
@@ -186,6 +194,36 @@ async function loadCarrier(store, dot, env) {
   return (await store.getCarrier(dot)) || existing || null;
 }
 
+// A report shaped for one account: the gaps that account has already ticked off are removed and
+// the score is recomputed from what is left.
+async function reportFor(store, record, user) {
+  const done = user ? await store.listDone(user.id, record.carrier.dot) : [];
+  return shapeReport(record, done);
+}
+
+async function dashboardFor(store, user) {
+  const links = await store.listUserCarriers(user.id);
+  const rows = [];
+  for (const link of links.slice(0, 40)) {
+    const record = await store.getCarrier(link.dot);
+    if (!record) continue;
+    const report = await reportFor(store, record, user);
+    rows.push({
+      dot: report.dot,
+      legalName: report.carrier.legalName,
+      score: report.score,
+      grade: report.grade,
+      gradeLabel: report.gradeLabel,
+      counts: report.counts,
+      role: link.role || 'editor',
+      next: report.calendar && report.calendar.length ? report.calendar[0] : null,
+      doneCount: report.doneCount || 0,
+    });
+  }
+  rows.sort((a, b) => a.score - b.score);
+  return rows;
+}
+
 // The safety half of the report: the four FMCSA SMS tables, read once the page is already up.
 // Returns the stored record unchanged when its snapshot is still fresh or when the lookup
 // fails, so a Socrata outage never blanks a record that was read yesterday.
@@ -207,8 +245,8 @@ async function loadSafety(store, dot, env) {
   return (await store.getCarrier(dot)) || { ...existing, carrier: { ...existing.carrier, sms } };
 }
 
-function shapeReport(record) {
-  const report = buildReport(record);
+function shapeReport(record, doneKeys) {
+  const report = applyDone(buildReport(record), doneKeys);
   report.dataSource = record.carrier.live || record.carrier.source || 'fmcsa-public';
   report.checkedAt = record.carrier.checked_at || new Date().toISOString();
   if (record.carrier.safety) report.safety = record.carrier.safety;
@@ -259,7 +297,7 @@ async function handleProfile(request, env, dot) {
 
   const record = await loadCarrier(store, dot, env);
   if (!record) return json({ error: 'No record found for USDOT ' + dot }, 404);
-  if (request.method === 'GET') return json(shapeReport(record));
+  if (request.method === 'GET') return json(await reportFor(store, record, await currentUser(request, store)));
 
   const body = await readJson(request);
   if (!body) return json({ error: 'Send a JSON body with the fields to save.' }, 400);
@@ -304,8 +342,18 @@ async function handleProfile(request, env, dot) {
   }
   if (!Object.keys(fields).length) return json({ error: 'Nothing to save.' }, 400);
 
+  const before = record.profile || {};
   await store.saveProfile(dot, fields);
-  return json(shapeReport(await store.getCarrier(dot)));
+
+  // A change log, so a shared account can see who moved which date.
+  const actor = await currentUser(request, store);
+  for (const [field, value] of Object.entries(fields)) {
+    const oldValue = before[field] ?? null;
+    if (String(oldValue ?? '') === String(value ?? '')) continue;
+    await store.saveChange({ userId: actor ? actor.id : null, dot, field, oldValue, newValue: value });
+  }
+
+  return json(await reportFor(store, await store.getCarrier(dot), actor));
 }
 
 const DRIVER_DATE_INPUTS = [
@@ -325,7 +373,8 @@ async function handleDrivers(request, env, dot, driverId) {
     const problem = await writeProblem(request, env, dot, store);
     if (problem) return denyWrite(problem);
     await store.deleteDriver(dot, driverId);
-    return json(shapeReport(await store.getCarrier(dot)));
+    await store.saveChange({ userId: null, dot, field: 'driver_removed', oldValue: String(driverId), newValue: null });
+    return json(await reportFor(store, await store.getCarrier(dot), await currentUser(request, store)));
   }
 
   if (request.method === 'GET') return json({ drivers: record.drivers });
@@ -351,7 +400,8 @@ async function handleDrivers(request, env, dot, driverId) {
   if (invalid.length) return json({ error: 'Check these dates: ' + invalid.join(', '), fields: invalid }, 400);
 
   await store.addDriver(dot, fields);
-  return json(shapeReport(await store.getCarrier(dot)));
+  await store.saveChange({ userId: null, dot, field: 'driver_added', oldValue: null, newValue: fields.name });
+  return json(await reportFor(store, await store.getCarrier(dot), await currentUser(request, store)));
 }
 
 async function sendContactEmail(env, entry) {
@@ -392,6 +442,66 @@ async function sendContactEmail(env, entry) {
     return false;
   }
   return true;
+}
+
+async function sendEmail(env, { to, subject, text, replyTo }) {
+  if (!env.RESEND_API_KEY) return false;
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        from: env.CONTACT_FROM || CONTACT_FROM,
+        to: [to],
+        ...(replyTo ? { reply_to: replyTo } : {}),
+        subject,
+        text,
+      }),
+    });
+    if (!response.ok) {
+      const detail = await response.text();
+      console.error('Resend rejected an email:', response.status, detail.slice(0, 300));
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error('Email failed:', error && error.message);
+    return false;
+  }
+}
+
+// A one-use link for verifying an address or resetting a password. When mail is not configured
+// the link goes to the Worker log only — never back to the browser, or anyone could ask for a
+// reset link for somebody else's account.
+async function sendLink(env, store, user, kind, origin) {
+  const token = newSessionToken();
+  await store.createEmailToken(
+    await tokenHash(token),
+    user.id,
+    kind,
+    new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+  );
+  const link = `${origin}/#${kind}=${token}`;
+  const subject = kind === 'reset' ? 'Reset your Rigdue password' : 'Confirm your Rigdue email';
+  const text =
+    `Open this link to ${kind === 'reset' ? 'choose a new password' : 'confirm your email address'}:\n\n` +
+    `${link}\n\nThe link works once and expires in one hour. If you did not ask for it, ignore this email.`;
+  const sent = await sendEmail(env, { to: user.email, subject, text });
+  if (!sent) console.log(`Rigdue ${kind} link for ${user.email}: ${link}`);
+  return sent;
+}
+
+function csvCell(value) {
+  const text = value === null || value === undefined ? '' : String(value);
+  return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+}
+
+function csvReport(report) {
+  const rows = [['severity', 'area', 'title', 'detail', 'due_date', 'source', 'action']];
+  for (const gap of report.gaps) {
+    rows.push([gap.severity, gap.area, gap.title, gap.detail, gap.dueDate || '', gap.source, gap.action || '']);
+  }
+  return rows.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
 
 async function handleContact(request, env) {
@@ -440,7 +550,60 @@ async function handleAuth(request, env, path) {
     if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
     const user = await currentUser(request, store);
     if (!user) return json({ user: null });
-    return json({ user: { email: user.email, createdAt: user.createdAt }, carriers: await store.listUserCarriers(user.id) });
+    const full = await store.getUserByEmail(user.email);
+    const token = await store.getCalendarToken(user.id);
+    return json({
+      user: {
+        email: user.email,
+        createdAt: user.createdAt,
+        verified: Boolean(full && full.verified),
+        digest: !full || full.digest !== false,
+      },
+      carriers: await store.listUserCarriers(user.id),
+      calendar: token ? `${new URL(request.url).origin}/api/calendar/${token}.ics` : null,
+    });
+  }
+
+  if (path === '/api/auth/forgot') {
+    if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+    const body = await readJson(request);
+    const email = String((body && body.email) || '').trim().toLowerCase().slice(0, 120);
+    const key = throttleKey(request, 'forgot|' + email);
+    if (attemptBlocked(key)) return json({ ok: true });
+    noteAttempt(key);
+    const found = EMAIL_RE.test(email) ? await store.getUserByEmail(email) : null;
+    if (found) await sendLink(env, store, found, 'reset', new URL(request.url).origin);
+    return json({ ok: true, emailed: Boolean(env.RESEND_API_KEY) });
+  }
+
+  if (path === '/api/auth/verify' || path === '/api/auth/verify/send' || path === '/api/auth/reset') {
+    if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+    const body = await readJson(request);
+
+    if (path === '/api/auth/verify/send') {
+      const user = await currentUser(request, store);
+      if (!user) return json({ error: 'Sign in first.' }, 401);
+      const sent = await sendLink(env, store, user, 'verify', new URL(request.url).origin);
+      return json({ ok: true, emailed: sent });
+    }
+
+    if (path === '/api/auth/verify') {
+      const token = String((body && body.token) || '').trim();
+      const userId = token ? await store.consumeEmailToken(await tokenHash(token), 'verify') : null;
+      if (!userId) return json({ error: 'That link is used up or expired. Sign in and send a new one.' }, 400);
+      await store.markVerified(userId);
+      return json({ ok: true });
+    }
+
+    const token = String((body && body.token) || '').trim();
+    const password = String((body && body.password) || '');
+    if (password.length < 8) return json({ error: 'Use a password of at least 8 characters.' }, 400);
+    const userId = token ? await store.consumeEmailToken(await tokenHash(token), 'reset') : null;
+    if (!userId) return json({ error: 'That link is used up or expired. Ask for a new one.' }, 400);
+    await store.updatePassword(userId, await hashPassword(password));
+    // A reset signs every device out, which is the point of it.
+    await store.deleteSessions(userId);
+    return json({ ok: true });
   }
 
   if (path === '/api/auth/logout') {
@@ -528,6 +691,157 @@ async function handleApi(request, env, url) {
 
   if (path.startsWith('/api/auth/')) return handleAuth(request, env, path);
 
+  // Everything a signed-in account owns or reads: dashboard, calendar, exports, ticks, team.
+  if (path === '/api/dashboard' || path === '/api/team' || path === '/api/team/invite' || path === '/api/team/accept' || path === '/api/team/remove' || path === '/api/account/calendar' || path === '/api/account/digest' || path === '/api/account/changes' || path === '/api/digest/preview') {
+    const store = await getStore(env);
+    const user = await currentUser(request, store);
+    if (!user) return json({ error: 'Sign in first.' }, 401);
+    const origin = new URL(request.url).origin;
+
+    if (path === '/api/dashboard') return json({ carriers: await dashboardFor(store, user) });
+
+    if (path === '/api/account/changes') return json({ changes: await store.listChanges(user.id, 25) });
+
+    if (path === '/api/account/calendar') {
+      let token = await store.getCalendarToken(user.id);
+      if (!token || (request.method === 'POST' && (await readJson(request))?.rotate)) {
+        token = newSessionToken();
+        await store.setCalendarToken(user.id, token);
+      }
+      return json({ url: `${origin}/api/calendar/${token}.ics` });
+    }
+
+    if (path === '/api/account/digest') {
+      const body = await readJson(request);
+      await store.setDigest(user.id, Boolean(body && body.on));
+      return json({ ok: true });
+    }
+
+    if (path === '/api/digest/preview') {
+      const links = await store.listUserCarriers(user.id);
+      const entries = [];
+      for (const link of links.slice(0, 20)) {
+        const record = await store.getCarrier(link.dot);
+        if (record) entries.push({ legalName: record.carrier.legal_name, report: await reportFor(store, record, user) });
+      }
+      return json(buildDigest(entries, origin));
+    }
+
+    if (path === '/api/team') {
+      return json({ members: await store.listTeam(user.id), invites: await store.listInvites(user.id) });
+    }
+
+    if (path === '/api/team/invite') {
+      if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+      const body = await readJson(request);
+      const email = String((body && body.email) || '').trim().toLowerCase().slice(0, 120);
+      const role = body && body.role === 'viewer' ? 'viewer' : 'editor';
+      if (!EMAIL_RE.test(email)) return json({ error: 'Enter a valid email address.' }, 400);
+      const token = newSessionToken();
+      await store.createInvite({
+        tokenHash: token,
+        ownerId: user.id,
+        email,
+        role,
+        expiresAt: new Date(Date.now() + 14 * 86400000).toISOString(),
+      });
+      const link = `${origin}/#invite=${token}`;
+      const emailed = await sendEmail(env, {
+        to: email,
+        subject: 'You are invited to a Rigdue account',
+        text: `${user.email} invited you to see their carriers on Rigdue.\n\nOpen this link and sign in or register with this address:\n\n${link}\n\nThe invitation lasts 14 days.`,
+      });
+      return json({ ok: true, emailed, link });
+    }
+
+    if (path === '/api/team/accept') {
+      if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+      const body = await readJson(request);
+      const invite = await store.getInvite(String((body && body.token) || ''));
+      if (!invite) return json({ error: 'That invitation is not valid.' }, 400);
+      if (invite.acceptedAt) return json({ error: 'That invitation was already used.' }, 400);
+      if (Date.parse(invite.expiresAt) < Date.now()) return json({ error: 'That invitation has expired.' }, 400);
+      if (invite.ownerId === user.id) return json({ error: 'That invitation is your own.' }, 400);
+      const ownerLinks = await store.listUserCarriers(invite.ownerId);
+      for (const link of ownerLinks) {
+        await store.addUserCarrier(user.id, link.dot, { role: invite.role, sharedBy: invite.ownerId });
+      }
+      await store.acceptInvite(invite.id);
+      return json({ ok: true, carriers: ownerLinks.length, role: invite.role });
+    }
+
+    if (path === '/api/team/remove') {
+      if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+      const body = await readJson(request);
+      const memberId = Number((body && body.userId) || 0);
+      if (!memberId) return json({ error: 'Say which member to remove.' }, 400);
+      await store.removeTeamMember(user.id, memberId);
+      return json({ ok: true });
+    }
+  }
+
+  // A calendar file the phone and desktop apps can subscribe to. The token is the only key, so
+  // this one route reads without a cookie.
+  const calendarMatch = path.match(/^\/api\/calendar\/([A-Za-z0-9_-]+)\.ics$/);
+  if (calendarMatch && request.method === 'GET') {
+    const store = await getStore(env);
+    const user = await store.getUserByCalendarToken(calendarMatch[1]);
+    if (!user) return new Response('Calendar not found', { status: 404, headers: { 'content-type': 'text/plain' } });
+    const links = await store.listUserCarriers(user.id);
+    const entries = [];
+    for (const link of links.slice(0, 40)) {
+      const record = await store.getCarrier(link.dot);
+      if (record) entries.push({ legalName: record.carrier.legal_name, report: await reportFor(store, record, user) });
+    }
+    const { text } = buildCalendar(entries, new URL(request.url).origin);
+    return new Response(text, {
+      headers: { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'no-store' },
+    });
+  }
+
+  // The carrier's own dates out, as a file they keep.
+  const exportMatch = path.match(/^\/api\/export\/([^/]+)\.(csv|json)$/);
+  if (exportMatch && request.method === 'GET') {
+    const dot = digitsOnly(decodeURIComponent(exportMatch[1]));
+    if (!dot) return json({ error: 'Enter a USDOT number (digits only).' }, 400);
+    const store = await getStore(env);
+    const user = await currentUser(request, store);
+    if (!user) return json({ error: 'Sign in to export a record.' }, 401);
+    if (!(await store.hasUserCarrier(user.id, dot))) return json({ error: 'Check this carrier while signed in first.' }, 403);
+    const record = await store.getCarrier(dot);
+    if (!record) return json({ error: 'No record found for USDOT ' + dot }, 404);
+    const report = await reportFor(store, record, user);
+    const filename = `rigdue-${dot}.${exportMatch[2]}`;
+    if (exportMatch[2] === 'json') {
+      return new Response(JSON.stringify({ account: user.email, exportedAt: new Date().toISOString(), report }, null, 2), {
+        headers: { ...JSON_HEADERS, 'content-disposition': `attachment; filename="${filename}"` },
+      });
+    }
+    return new Response(csvReport(report), {
+      headers: {
+        'content-type': 'text/csv; charset=utf-8',
+        'cache-control': 'no-store',
+        'content-disposition': `attachment; filename="${filename}"`,
+      },
+    });
+  }
+
+  // Tick an item off, or put it back. The rule is untouched; only this account's view changes.
+  const doneMatch = path.match(/^\/api\/carrier\/([^/]+)\/done\/([A-Za-z0-9_]+)$/);
+  if (doneMatch && (request.method === 'PUT' || request.method === 'DELETE')) {
+    const dot = digitsOnly(decodeURIComponent(doneMatch[1]));
+    if (!dot) return json({ error: 'Enter a USDOT number (digits only).' }, 400);
+    const store = await getStore(env);
+    const user = await currentUser(request, store);
+    if (!user) return json({ error: 'Sign in to keep a checklist.' }, 401);
+    if (!(await store.hasUserCarrier(user.id, dot))) return json({ error: 'Check this carrier while signed in first.' }, 403);
+    const record = await store.getCarrier(dot);
+    if (!record) return json({ error: 'No record found for USDOT ' + dot }, 404);
+    if (request.method === 'PUT') await store.setDone(user.id, dot, doneMatch[2]);
+    else await store.clearDone(user.id, dot, doneMatch[2]);
+    return json(await reportFor(store, record, user));
+  }
+
   if (path === '/api/carriers' && request.method === 'GET') {
     const store = await getStore(env);
     const user = await currentUser(request, store);
@@ -577,7 +891,7 @@ async function handleApi(request, env, url) {
     // A signed-in lookup joins that account's list, which is also what lets it save dates.
     const user = await currentUser(request, store);
     if (user) await store.addUserCarrier(user.id, dot);
-    return json(shapeReport(record));
+    return json(await reportFor(store, record, user));
   }
 
   // The safety tab fills in behind the report: four SMS tables take about seven seconds on
@@ -589,7 +903,7 @@ async function handleApi(request, env, url) {
     const store = await getStore(env);
     const record = await loadSafety(store, dot, env);
     if (!record) return json({ error: 'No record found for USDOT ' + dot }, 404);
-    const report = shapeReport(record);
+    const report = await reportFor(store, record, await currentUser(request, store));
     // The client shows "could not read it just now" rather than leaving the tab spinning.
     if (!record.carrier.sms) report.safetyError = true;
     return json(report);
@@ -619,7 +933,32 @@ async function handleApi(request, env, url) {
   return json({ error: 'Not found' }, 404);
 }
 
+// The Monday digest. A Cron Trigger calls this, so a carrier hears about a deadline without
+// opening the site. Without RESEND_API_KEY it logs one line and stops.
+async function runDigest(env) {
+  const store = await getStore(env);
+  const users = await store.listDigestUsers();
+  const origin = env.PUBLIC_ORIGIN || 'https://rigdue.hossam-8200.workers.dev';
+  for (const user of users.slice(0, 100)) {
+    const entries = [];
+    for (const dot of user.dots.slice(0, 20)) {
+      const record = await store.getCarrier(dot);
+      if (record) {
+        entries.push({ legalName: record.carrier.legal_name, report: await reportFor(store, record, user) });
+      }
+    }
+    if (!entries.length) continue;
+    const { subject, text } = buildDigest(entries, origin);
+    const sent = await sendEmail(env, { to: user.email, subject, text });
+    if (!sent) console.log('Digest not sent to ' + user.email + ': email delivery is not configured or failed.');
+  }
+}
+
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runDigest(env).catch((error) => console.error('Digest failed:', error && error.message)));
+  },
+
   async fetch(request, env) {
     const url = new URL(request.url);
 

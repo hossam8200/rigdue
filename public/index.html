@@ -168,26 +168,165 @@
           </p>
         </div>
 
+        <div id="account-notice" class="card account-panel" hidden>
+          <p id="account-notice-text"></p>
+        </div>
+
+        <form id="reset-form" class="records-form auth-form" hidden>
+          <h2 class="form-title">Choose a new password</h2>
+          <p class="form-intro">This signs out every device that is using the old password.</p>
+          <label class="field">
+            <span class="field-label">New password</span>
+            <input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="200" required />
+          </label>
+          <label class="field">
+            <span class="field-label">Repeat the new password</span>
+            <input type="password" name="confirm" autocomplete="new-password" minlength="8" maxlength="200" required />
+          </label>
+          <p class="form-error" role="alert" hidden></p>
+          <div class="records-actions">
+            <button class="btn primary" type="submit">Save the new password</button>
+          </div>
+        </form>
+
         <div id="account-signed-in" hidden>
           <section class="card account-panel">
             <div>
               <p class="eyebrow">Signed in</p>
               <h2 id="account-email">—</h2>
               <p class="muted small" id="account-since"></p>
+              <p class="muted small" id="account-verified"></p>
             </div>
             <button class="btn ghost" type="button" id="logout-btn">Sign out</button>
           </section>
 
-          <section class="card account-panel account-carriers-panel">
-            <div>
+          <section class="account-section">
+            <div class="account-head">
               <h2>Your carriers</h2>
-              <p class="muted small">Every USDOT number you check while signed in is added here.</p>
-            </div>
-            <ul class="account-carriers" id="account-carriers"></ul>
-            <div class="actions">
               <button class="btn primary" type="button" data-go="app">Check a carrier</button>
             </div>
+            <div class="dashboard" id="account-dashboard"></div>
+            <ul class="account-carriers" id="account-carriers"></ul>
           </section>
+
+          <section class="card account-panel account-block">
+            <div>
+              <h2>Calendar subscription</h2>
+              <p class="muted small">
+                Add this link to Google Calendar, Outlook or your phone. Every deadline appears there and updates by
+                itself. Treat the link like a password: anyone with it can read your deadlines.
+              </p>
+              <p class="calendar-url" id="calendar-url">—</p>
+            </div>
+            <div class="account-actions">
+              <button class="btn ghost" type="button" id="calendar-copy">Copy link</button>
+              <button class="btn ghost" type="button" id="calendar-rotate">New link</button>
+            </div>
+          </section>
+
+          <section class="card account-panel account-block">
+            <div>
+              <h2>Share with your team</h2>
+              <p class="muted small">
+                Invite a dispatcher, a spouse or a bookkeeper. An editor can change dates; a viewer can only read.
+              </p>
+              <form id="team-form" class="team-form">
+                <input type="email" name="email" placeholder="name@example.com" maxlength="120" required />
+                <select name="role">
+                  <option value="editor">Editor</option>
+                  <option value="viewer">Viewer</option>
+                </select>
+                <button class="btn primary" type="submit">Send invite</button>
+              </form>
+              <p class="muted small" id="team-status" role="status"></p>
+            </div>
+            <ul class="account-carriers" id="team-list"></ul>
+          </section>
+
+          <section class="card account-panel account-block">
+            <div>
+              <h2>Email and data</h2>
+              <p class="muted small">The Monday email lists what is due in the next 30 days for each carrier.</p>
+              <label class="checkline">
+                <input type="checkbox" id="digest-toggle" />
+                <span>Send me the Monday email</span>
+              </label>
+              <p class="muted small" id="digest-note"></p>
+            </div>
+            <div class="account-actions">
+              <button class="btn ghost" type="button" id="digest-preview">Preview this week</button>
+              <a class="btn ghost" id="export-link" href="#" hidden>Export CSV</a>
+            </div>
+          </section>
+
+          <section class="card account-block">
+            <h2>Recent changes</h2>
+            <p class="muted small">Who moved which date, newest first.</p>
+            <ul class="change-list" id="change-list"></ul>
+          </section>
+
+          <section class="card account-panel account-block">
+            <div>
+              <h2>Printable checklists</h2>
+              <p class="muted small">What goes in a driver file, and what a new-entrant audit asks for.</p>
+            </div>
+            <button class="btn ghost" type="button" data-go="checklists">Open the checklists</button>
+          </section>
+        </div>
+
+        <div class="account-links">
+          <p class="muted small">
+            Forgot your password? <button class="text-link" type="button" id="forgot-btn">Send a reset link</button>
+          </p>
+        </div>
+      </div>
+
+      <div id="view-checklists" hidden>
+        <section class="about-hero">
+          <p class="eyebrow">Printables</p>
+          <h1>What an inspector asks for, on paper.</h1>
+          <p class="sub">
+            Two sheets to print and keep in the truck or the office folder. They follow the regulation, and they are
+            not legal advice.
+          </p>
+        </section>
+
+        <section class="about-section checklist" id="checklist-driver">
+          <h2>Driver qualification file</h2>
+          <p class="muted small">Required for every driver, kept while employed and for three years after. 49 CFR 391.51.</p>
+          <ul class="about-list">
+            <li>Application for employment, with the previous three years of employment and safety history.</li>
+            <li>Copy of the commercial driver licence, and the annual check that it is still valid.</li>
+            <li>Road test certificate, or the equivalent commercial licence from the state.</li>
+            <li>DOT medical examiner's certificate, current, plus the annual review that it is on file.</li>
+            <li>Annual motor vehicle record (MVR) from every state the driver has been licensed in the last 3 years.</li>
+            <li>A written note for any violation of a traffic law, with the date, place and penalty.</li>
+            <li>Annual driver's certificate of violations, signed by the driver.</li>
+            <li>Pre-employment and random drug and alcohol records, kept in the separate drug file.</li>
+            <li>Clearinghouse pre-employment full query, and the annual limited query for a driver with no record.</li>
+          </ul>
+        </section>
+
+        <section class="about-section checklist" id="checklist-audit">
+          <h2>New-entrant safety audit</h2>
+          <p class="muted small">FMCSA audits a new authority inside its first 18 months. 49 CFR 385.308.</p>
+          <ul class="about-list">
+            <li>Operating authority and the USDOT number displayed on every power unit.</li>
+            <li>Insurance on file for the minimum the authority requires, with the current certificate in the folder.</li>
+            <li>MCS-150 updated, and the UCR year and IRP year paid for the current year.</li>
+            <li>Driver qualification file for each driver, and the drug and alcohol program records.</li>
+            <li>Hours-of-service records for the last six months, and the driver's current log.</li>
+            <li>Pre-trip and post-trip inspection reports, and the repair orders behind the defects.</li>
+            <li>Periodic inspection records for every power unit and trailer, within the last 12 months.</li>
+            <li>A maintenance file that shows the preventive schedule and that it was followed.</li>
+            <li>Crash register for the last 12 months, and the review of preventability for each crash.</li>
+            <li>Hazardous materials training records, if the carrier hauls placarded loads.</li>
+          </ul>
+        </section>
+
+        <div class="actions">
+          <button class="btn primary" type="button" onclick="window.print()">Print these sheets</button>
+          <button class="btn ghost" type="button" data-go="app">Back to a carrier</button>
         </div>
       </div>
 

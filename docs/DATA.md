@@ -87,7 +87,14 @@ Accounts, kept apart from carrier records so a lookup never touches them.
 | --- | --- | --- |
 | `users` | `id`, `email`, `password_hash`, `created_at` | `email` is unique and lowercased; the hash column holds `pbkdf2-sha256$cost$salt$hash` |
 | `sessions` | `token_hash`, `user_id`, `created_at`, `expires_at` | the SHA-256 of the cookie token, never the token |
-| `user_carriers` | `user_id`, `dot`, `added_at` | written when a signed-in account looks a carrier up |
+| `user_carriers` | `user_id`, `dot`, `added_at`, `role`, `shared_by` | written when a signed-in account looks a carrier up; `role` is `editor` or `viewer`, and `shared_by` marks a row that came from a team invite |
+| `done_items` | `user_id`, `dot`, `item_key`, `done_at` | items this account marked as handled; the rule still exists, the gap is only hidden for that account |
+| `changes` | `id`, `user_id`, `dot`, `field`, `old_value`, `new_value`, `created_at` | the change log for entered dates and drivers |
+| `email_tokens` | `token_hash`, `user_id`, `kind`, `expires_at` | one-use links: `verify` and `reset`, hashed and deleted on use |
+| `invites` | `id`, `token_hash`, `owner_id`, `email`, `role`, `expires_at`, `accepted_at` | team invitations, valid 14 days |
+
+`users` also carries `verified` (address confirmed), `calendar_token` (the private calendar link key) and
+`digest` (1 while the Monday email is on).
 
 Nothing else is stored about a person: no name, no phone, no address, no login history. Deleting a row from `users`
 leaves its `user_carriers` rows orphaned but harmless.

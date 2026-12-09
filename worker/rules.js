@@ -578,3 +578,33 @@ export function buildReport({ carrier: rawCarrier, drivers = [], basics = [], pr
     },
   };
 }
+
+// Items the carrier marked as handled leave the gap list and the score is recomputed from what
+// is left. The rule itself is untouched: the tick is a note that the carrier has dealt with it,
+// kept per account, so clearing it puts the finding straight back.
+export function applyDone(report, doneKeys) {
+  if (!doneKeys || !doneKeys.length) return report;
+  const done = new Set(doneKeys);
+  const gaps = report.gaps.filter((g) => !done.has(g.key));
+  if (gaps.length === report.gaps.length) return report;
+
+  const weight = { critical: 16, warning: 7, info: 2 };
+  const counts = { critical: 0, warning: 0, info: 0 };
+  for (const item of gaps) counts[item.severity] += 1;
+  const penalty = gaps.reduce((sum, item) => sum + (weight[item.severity] || 0), 0);
+  const raw = Math.max(4, Math.min(100, 100 - penalty));
+  const score = report.unverified && report.unverified.length ? Math.min(raw, 79) : raw;
+  const grade = score >= 85 ? 'ready' : score >= 60 ? 'watch' : 'action';
+
+  return {
+    ...report,
+    gaps,
+    counts,
+    score,
+    grade,
+    gradeLabel: score >= 85 ? 'Ready' : score >= 60 ? 'Needs attention' : 'Action needed',
+    calendar: (report.calendar || []).filter((item) => !done.has(item.key)),
+    doneCount: report.gaps.length - gaps.length,
+    doneKeys: [...done],
+  };
+}

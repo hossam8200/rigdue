@@ -14,6 +14,7 @@ and no support rota.
 - [x] D1 persistence with a memory fallback; every lookup saved, no demo carriers
 - [x] About page and in-product overview
 - [x] Email and password accounts: a session cookie, a per-account carrier list, and dates you can save without the shared edit code
+- [x] Dashboard, private calendar subscription, done tracking, team seats, CSV/JSON export, printable checklists, password reset and the Monday digest
 - [x] About us page with the co-founder profile
 - [x] Product documentation under `docs/`
 - [x] Repository published at github.com/hossam8200/rigdue

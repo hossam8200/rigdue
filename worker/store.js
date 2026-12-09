@@ -68,7 +68,10 @@ const SCHEMA = [
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     email TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    verified INTEGER DEFAULT 0,
+    calendar_token TEXT,
+    digest INTEGER DEFAULT 1
   )`,
   `CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
@@ -77,25 +80,70 @@ const SCHEMA = [
     expires_at TEXT NOT NULL
   )`,
   // The carriers an account has looked up, so its list follows the person, not the browser.
+  // `shared_by` is set when the row came from a team invite; `role` says whether the member
+  // may change dates or only read them.
   `CREATE TABLE IF NOT EXISTS user_carriers (
     user_id INTEGER NOT NULL,
     dot TEXT NOT NULL,
     added_at TEXT NOT NULL,
+    role TEXT DEFAULT 'editor',
+    shared_by INTEGER,
     PRIMARY KEY (user_id, dot)
+  )`,
+  // One-use links: verify an address, reset a password.
+  `CREATE TABLE IF NOT EXISTS email_tokens (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  )`,
+  // Items the carrier marked as handled. Keyed by account, so one member's ticks are personal.
+  `CREATE TABLE IF NOT EXISTS done_items (
+    user_id INTEGER NOT NULL,
+    dot TEXT NOT NULL,
+    item_key TEXT NOT NULL,
+    done_at TEXT NOT NULL,
+    note TEXT,
+    PRIMARY KEY (user_id, dot, item_key)
+  )`,
+  `CREATE TABLE IF NOT EXISTS changes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER,
+    dot TEXT NOT NULL,
+    field TEXT NOT NULL,
+    old_value TEXT,
+    new_value TEXT,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS invites (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_hash TEXT NOT NULL,
+    owner_id INTEGER NOT NULL,
+    email TEXT NOT NULL,
+    role TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    accepted_at TEXT
   )`,
 ];
 
 // Columns added after the first production release. Applied with ALTER TABLE so an
 // existing database keeps its rows.
 const ADDED_COLUMNS = [
-  ['source', 'TEXT'],
-  ['entity_type', 'TEXT'],
-  ['mc_number', 'TEXT'],
-  ['out_of_service_date', 'TEXT'],
-  ['safety_json', 'TEXT'],
-  ['checked_at', 'TEXT'],
-  ['motus_json', 'TEXT'],
-  ['sms_json', 'TEXT'],
+  ['carriers', 'source', 'TEXT'],
+  ['carriers', 'entity_type', 'TEXT'],
+  ['carriers', 'mc_number', 'TEXT'],
+  ['carriers', 'out_of_service_date', 'TEXT'],
+  ['carriers', 'safety_json', 'TEXT'],
+  ['carriers', 'checked_at', 'TEXT'],
+  ['carriers', 'motus_json', 'TEXT'],
+  ['carriers', 'sms_json', 'TEXT'],
+  ['users', 'verified', 'INTEGER DEFAULT 0'],
+  ['users', 'calendar_token', 'TEXT'],
+  ['users', 'digest', 'INTEGER DEFAULT 1'],
+  ['user_carriers', 'role', "TEXT DEFAULT 'editor'"],
+  ['user_carriers', 'shared_by', 'INTEGER'],
 ];
 
 const CARRIER_COLUMNS = [
@@ -225,6 +273,10 @@ function memoryStore() {
   const users = [];
   const sessions = new Map();
   const userCarriers = new Map();
+  const done = new Map();
+  const changes = [];
+  const emailTokens = new Map();
+  const invites = [];
   let nextUserId = 1;
   let nextDriverId = 1;
 
@@ -318,23 +370,156 @@ function memoryStore() {
     async deleteSession(tokenHash) {
       sessions.delete(tokenHash);
     },
-    async addUserCarrier(userId, dot) {
+    async addUserCarrier(userId, dot, { role = 'editor', sharedBy = null } = {}) {
       const key = String(dot);
-      const set = userCarriers.get(userId) || new Set();
-      set.add(key);
-      userCarriers.set(userId, set);
+      const links = userCarriers.get(userId) || new Map();
+      if (!links.has(key)) links.set(key, { role, sharedBy });
+      userCarriers.set(userId, links);
     },
     async hasUserCarrier(userId, dot) {
-      const set = userCarriers.get(userId);
-      return Boolean(set && set.has(String(dot)));
+      const links = userCarriers.get(userId);
+      return Boolean(links && links.has(String(dot)));
     },
     async listUserCarriers(userId) {
-      const set = userCarriers.get(userId) || new Set();
-      return [...set]
-        .map((dot) => carriers.get(dot))
+      const links = userCarriers.get(userId) || new Map();
+      return [...links.entries()]
+        .map(([dot, link]) => {
+          const row = carriers.get(dot);
+          return row ? { ...listShape(row), role: link.role } : null;
+        })
         .filter(Boolean)
-        .sort((a, b) => String(a.legal_name).localeCompare(String(b.legal_name)))
-        .map(listShape);
+        .sort((a, b) => String(a.legalName).localeCompare(String(b.legalName)));
+    },
+    async getCarrierLink(userId, dot) {
+      const links = userCarriers.get(userId);
+      return links ? links.get(String(dot)) || null : null;
+    },
+    async setCarrierRole(userId, dot, role) {
+      const links = userCarriers.get(userId);
+      if (!links || !links.has(String(dot))) return false;
+      links.get(String(dot)).role = role;
+      return true;
+    },
+    async listDone(userId, dot) {
+      return [...(done.get(userId) || new Map()).entries()]
+        .filter(([k]) => k.startsWith(String(dot) + '|'))
+        .map(([k]) => k.slice(String(dot).length + 1));
+    },
+    async setDone(userId, dot, key) {
+      const user = done.get(userId) || new Map();
+      user.set(String(dot) + '|' + String(key), new Date().toISOString());
+      done.set(userId, user);
+      return true;
+    },
+    async clearDone(userId, dot, key) {
+      const user = done.get(userId);
+      if (!user) return false;
+      return user.delete(String(dot) + '|' + String(key));
+    },
+    async saveChange(entry) {
+      changes.unshift({ ...entry, createdAt: new Date().toISOString() });
+      if (changes.length > 500) changes.length = 500;
+      return true;
+    },
+    async listChanges(userId, limit = 20) {
+      return changes.filter((c) => c.userId === userId).slice(0, limit);
+    },
+    async updatePassword(userId, passwordHash) {
+      const user = users.find((u) => u.id === userId);
+      if (!user) return false;
+      user.passwordHash = passwordHash;
+      return true;
+    },
+    async markVerified(userId) {
+      const user = users.find((u) => u.id === userId);
+      if (!user) return false;
+      user.verified = true;
+      return true;
+    },
+    async setDigest(userId, on) {
+      const user = users.find((u) => u.id === userId);
+      if (!user) return false;
+      user.digest = Boolean(on);
+      return true;
+    },
+    async setCalendarToken(userId, tokenHash) {
+      const user = users.find((u) => u.id === userId);
+      if (!user) return false;
+      user.calendarToken = tokenHash;
+      return true;
+    },
+    async getCalendarToken(userId) {
+      const user = users.find((u) => u.id === userId);
+      return user ? user.calendarToken || null : null;
+    },
+    async getUserByCalendarToken(tokenHash) {
+      const user = users.find((u) => u.calendarToken && u.calendarToken === tokenHash);
+      return user ? { id: user.id, email: user.email } : null;
+    },
+    async createEmailToken(tokenHash, userId, kind, expiresAt) {
+      emailTokens.set(tokenHash, { userId, kind, expiresAt });
+      return true;
+    },
+    async consumeEmailToken(tokenHash, kind) {
+      const entry = emailTokens.get(tokenHash);
+      if (!entry || entry.kind !== kind) return null;
+      emailTokens.delete(tokenHash);
+      if (Date.parse(entry.expiresAt) < Date.now()) return null;
+      return entry.userId;
+    },
+    async deleteSessions(userId) {
+      for (const [key, session] of sessions) if (session.userId === userId) sessions.delete(key);
+      return true;
+    },
+    async createInvite(entry) {
+      invites.push({ ...entry, id: invites.length + 1, acceptedAt: null });
+      return invites.length;
+    },
+    async getInvite(tokenHash) {
+      return invites.find((i) => i.tokenHash === tokenHash) || null;
+    },
+    async acceptInvite(id) {
+      const invite = invites.find((i) => i.id === id);
+      if (!invite) return false;
+      invite.acceptedAt = new Date().toISOString();
+      return true;
+    },
+    async listInvites(ownerId) {
+      return invites.filter((i) => i.ownerId === ownerId && !i.acceptedAt);
+    },
+    async listTeam(ownerId) {
+      const members = new Map();
+      for (const [userId, links] of userCarriers) {
+        for (const link of links.values()) {
+          if (link.sharedBy === ownerId) {
+            const user = users.find((u) => u.id === userId);
+            if (user) members.set(userId, { userId, email: user.email, role: link.role });
+          }
+        }
+      }
+      return [...members.values()];
+    },
+    async removeTeamMember(ownerId, memberId) {
+      const links = userCarriers.get(memberId);
+      if (!links) return false;
+      let removed = false;
+      for (const [dot, link] of links) {
+        if (link.sharedBy === ownerId) {
+          links.delete(dot);
+          removed = true;
+        }
+      }
+      return removed;
+    },
+    async listDigestUsers() {
+      return users
+        .filter((u) => u.digest !== false)
+        .map((u) => ({
+          id: u.id,
+          email: u.email,
+          dots: [...(userCarriers.get(u.id) || new Map()).keys()],
+        }))
+        .filter((u) => u.dots.length);
     },
   };
 }
@@ -344,9 +529,9 @@ let memorySingleton = null;
 async function ensureSchema(db) {
   for (const statement of SCHEMA) await db.prepare(statement).run();
 
-  for (const [name, type] of ADDED_COLUMNS) {
+  for (const [table, name, type] of ADDED_COLUMNS) {
     try {
-      await db.prepare(`ALTER TABLE carriers ADD COLUMN ${name} ${type}`).run();
+      await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`).run();
     } catch (error) {
       // Column already exists on a database created by a later build.
       if (!/duplicate column/i.test(String(error && error.message))) throw error;
@@ -495,10 +680,10 @@ function d1Store(db) {
     async deleteSession(tokenHash) {
       await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run();
     },
-    async addUserCarrier(userId, dot) {
+    async addUserCarrier(userId, dot, { role = 'editor', sharedBy = null } = {}) {
       await db
-        .prepare('INSERT OR IGNORE INTO user_carriers (user_id, dot, added_at) VALUES (?, ?, ?)')
-        .bind(userId, String(dot), new Date().toISOString())
+        .prepare('INSERT OR IGNORE INTO user_carriers (user_id, dot, added_at, role, shared_by) VALUES (?, ?, ?, ?, ?)')
+        .bind(userId, String(dot), new Date().toISOString(), role, sharedBy)
         .run();
     },
     async hasUserCarrier(userId, dot) {
@@ -508,14 +693,164 @@ function d1Store(db) {
         .first();
       return Boolean(row);
     },
+    async getCarrierLink(userId, dot) {
+      const row = await db
+        .prepare('SELECT role, shared_by FROM user_carriers WHERE user_id = ? AND dot = ?')
+        .bind(userId, String(dot))
+        .first();
+      return row ? { role: row.role || 'editor', sharedBy: row.shared_by ?? null } : null;
+    },
+    async setCarrierRole(userId, dot, role) {
+      const result = await db
+        .prepare('UPDATE user_carriers SET role = ? WHERE user_id = ? AND dot = ?')
+        .bind(role, userId, String(dot))
+        .run();
+      return Boolean(result.meta && result.meta.changes);
+    },
     async listUserCarriers(userId) {
       const { results } = await db
         .prepare(
-          'SELECT c.dot, c.legal_name, c.state, c.authority_status, c.power_units, c.source, c.checked_at FROM user_carriers u JOIN carriers c ON c.dot = u.dot WHERE u.user_id = ? ORDER BY c.legal_name',
+          'SELECT c.dot, c.legal_name, c.state, c.authority_status, c.power_units, c.source, c.checked_at, u.role FROM user_carriers u JOIN carriers c ON c.dot = u.dot WHERE u.user_id = ? ORDER BY c.legal_name',
         )
         .bind(userId)
         .all();
-      return (results || []).map(listShape);
+      return (results || []).map((row) => ({ ...listShape(row), role: row.role || 'editor' }));
+    },
+    async listDone(userId, dot) {
+      const { results } = await db
+        .prepare('SELECT item_key FROM done_items WHERE user_id = ? AND dot = ?')
+        .bind(userId, String(dot))
+        .all();
+      return (results || []).map((row) => row.item_key);
+    },
+    async setDone(userId, dot, key) {
+      await db
+        .prepare('INSERT OR REPLACE INTO done_items (user_id, dot, item_key, done_at) VALUES (?, ?, ?, ?)')
+        .bind(userId, String(dot), String(key), new Date().toISOString())
+        .run();
+      return true;
+    },
+    async clearDone(userId, dot, key) {
+      const result = await db
+        .prepare('DELETE FROM done_items WHERE user_id = ? AND dot = ? AND item_key = ?')
+        .bind(userId, String(dot), String(key))
+        .run();
+      return Boolean(result.meta && result.meta.changes);
+    },
+    async saveChange({ userId, dot, field, oldValue, newValue }) {
+      await db
+        .prepare('INSERT INTO changes (user_id, dot, field, old_value, new_value, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(userId ?? null, String(dot), String(field), oldValue === null || oldValue === undefined ? null : String(oldValue), newValue === null || newValue === undefined ? null : String(newValue), new Date().toISOString())
+        .run();
+      return true;
+    },
+    async listChanges(userId, limit = 20) {
+      const { results } = await db
+        .prepare('SELECT dot, field, old_value, new_value, created_at FROM changes WHERE user_id = ? ORDER BY id DESC LIMIT ?')
+        .bind(userId, limit)
+        .all();
+      return (results || []).map((row) => ({
+        dot: row.dot,
+        field: row.field,
+        oldValue: row.old_value,
+        newValue: row.new_value,
+        createdAt: row.created_at,
+      }));
+    },
+    async updatePassword(userId, passwordHash) {
+      const result = await db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(passwordHash, userId).run();
+      return Boolean(result.meta && result.meta.changes);
+    },
+    async markVerified(userId) {
+      await db.prepare('UPDATE users SET verified = 1 WHERE id = ?').bind(userId).run();
+      return true;
+    },
+    async setDigest(userId, on) {
+      await db.prepare('UPDATE users SET digest = ? WHERE id = ?').bind(on ? 1 : 0, userId).run();
+      return true;
+    },
+    async setCalendarToken(userId, tokenHash) {
+      await db.prepare('UPDATE users SET calendar_token = ? WHERE id = ?').bind(tokenHash, userId).run();
+      return true;
+    },
+    async getCalendarToken(userId) {
+      const row = await db.prepare('SELECT calendar_token FROM users WHERE id = ?').bind(userId).first();
+      return row ? row.calendar_token || null : null;
+    },
+    async getUserByCalendarToken(tokenHash) {
+      const row = await db.prepare('SELECT id, email FROM users WHERE calendar_token = ?').bind(tokenHash).first();
+      return row ? { id: row.id, email: row.email } : null;
+    },
+    async createEmailToken(tokenHash, userId, kind, expiresAt) {
+      await db
+        .prepare('INSERT INTO email_tokens (token_hash, user_id, kind, created_at, expires_at) VALUES (?, ?, ?, ?, ?)')
+        .bind(tokenHash, userId, kind, new Date().toISOString(), expiresAt)
+        .run();
+      return true;
+    },
+    async consumeEmailToken(tokenHash, kind) {
+      const row = await db
+        .prepare('SELECT user_id, expires_at FROM email_tokens WHERE token_hash = ? AND kind = ?')
+        .bind(tokenHash, kind)
+        .first();
+      if (!row) return null;
+      await db.prepare('DELETE FROM email_tokens WHERE token_hash = ?').bind(tokenHash).run();
+      if (Date.parse(row.expires_at) < Date.now()) return null;
+      return row.user_id;
+    },
+    async deleteSessions(userId) {
+      await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(userId).run();
+      return true;
+    },
+    async createInvite({ tokenHash, ownerId, email, role, expiresAt }) {
+      const result = await db
+        .prepare('INSERT INTO invites (token_hash, owner_id, email, role, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(tokenHash, ownerId, email, role, new Date().toISOString(), expiresAt)
+        .run();
+      return result.meta ? result.meta.last_row_id : null;
+    },
+    async getInvite(tokenHash) {
+      const row = await db
+        .prepare('SELECT id, owner_id, email, role, expires_at, accepted_at FROM invites WHERE token_hash = ?')
+        .bind(tokenHash)
+        .first();
+      if (!row) return null;
+      return { id: row.id, ownerId: row.owner_id, email: row.email, role: row.role, expiresAt: row.expires_at, acceptedAt: row.accepted_at };
+    },
+    async acceptInvite(id) {
+      await db.prepare('UPDATE invites SET accepted_at = ? WHERE id = ?').bind(new Date().toISOString(), id).run();
+      return true;
+    },
+    async listInvites(ownerId) {
+      const { results } = await db
+        .prepare('SELECT email, role, created_at, expires_at FROM invites WHERE owner_id = ? AND accepted_at IS NULL ORDER BY id DESC')
+        .bind(ownerId)
+        .all();
+      return results || [];
+    },
+    async listTeam(ownerId) {
+      const { results } = await db
+        .prepare(
+          'SELECT DISTINCT u.id AS userId, u.email AS email, uc.role AS role FROM user_carriers uc JOIN users u ON u.id = uc.user_id WHERE uc.shared_by = ?',
+        )
+        .bind(ownerId)
+        .all();
+      return results || [];
+    },
+    async removeTeamMember(ownerId, memberId) {
+      const result = await db
+        .prepare('DELETE FROM user_carriers WHERE user_id = ? AND shared_by = ?')
+        .bind(memberId, ownerId)
+        .run();
+      return Boolean(result.meta && result.meta.changes);
+    },
+    async listDigestUsers() {
+      const { results } = await db
+        .prepare(
+          'SELECT u.id, u.email, GROUP_CONCAT(uc.dot) AS dots FROM users u JOIN user_carriers uc ON uc.user_id = u.id WHERE u.digest = 1 GROUP BY u.id, u.email',
+        )
+        .all();
+      return (results || []).map((row) => ({ id: row.id, email: row.email, dots: String(row.dots || '').split(',').filter(Boolean) }));
     },
   };
 }
