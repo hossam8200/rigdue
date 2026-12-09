@@ -9,7 +9,8 @@
     { "name": "worker/motus.js", "type": "esm", "path": "worker/motus.js" },
     { "name": "worker/sms.js", "type": "esm", "path": "worker/sms.js" },
     { "name": "worker/equipment.js", "type": "esm", "path": "worker/equipment.js" },
-    { "name": "worker/fuel.js", "type": "esm", "path": "worker/fuel.js" }
+    { "name": "worker/fuel.js", "type": "esm", "path": "worker/fuel.js" },
+    { "name": "worker/auth.js", "type": "esm", "path": "worker/auth.js" }
   ],
   "assetsDirectory": "./public",
   "spa": false

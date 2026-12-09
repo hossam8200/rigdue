@@ -25,6 +25,7 @@
         <button class="navlink" type="button" data-view="app" aria-current="page">Compliance check</button>
         <button class="navlink" type="button" data-view="about">About</button>
         <button class="navlink" type="button" data-view="aboutus">About us</button>
+        <button class="navlink" type="button" data-view="account" id="nav-account">Sign in</button>
       </nav>
 
       <div class="topbar-right">
@@ -106,6 +107,88 @@
             by FMCSA or the U.S. Department of Transportation.
           </p>
         </section>
+      </div>
+
+      <div id="view-account" hidden>
+        <section class="about-hero">
+          <p class="eyebrow">Your account</p>
+          <h1 id="account-headline">Keep your carriers, dates and files in one place.</h1>
+          <p class="sub">
+            An account keeps the carriers you check and the dates you enter between visits. The FMCSA lookup stays the
+            same: open to anyone, with no login needed to read a record.
+          </p>
+        </section>
+
+        <div id="account-signed-out">
+          <div class="auth-grid">
+            <form id="login-form" class="records-form auth-form">
+              <h2 class="form-title">Sign in</h2>
+              <p class="form-intro">Use the email and password you registered with.</p>
+              <label class="field">
+                <span class="field-label">Email</span>
+                <input type="email" name="email" autocomplete="username" maxlength="120" required />
+              </label>
+              <label class="field">
+                <span class="field-label">Password</span>
+                <input type="password" name="password" autocomplete="current-password" maxlength="200" required />
+              </label>
+              <p class="form-error" role="alert" hidden></p>
+              <div class="records-actions">
+                <button class="btn primary" type="submit">Sign in</button>
+              </div>
+            </form>
+
+            <form id="register-form" class="records-form auth-form">
+              <h2 class="form-title">Create an account</h2>
+              <p class="form-intro">One email, one password. No card and no phone call.</p>
+              <label class="field">
+                <span class="field-label">Email</span>
+                <input type="email" name="email" autocomplete="username" maxlength="120" required />
+              </label>
+              <label class="field">
+                <span class="field-label">Password</span>
+                <input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="200" required />
+              </label>
+              <label class="field">
+                <span class="field-label">Repeat the password</span>
+                <input type="password" name="confirm" autocomplete="new-password" minlength="8" maxlength="200" required />
+              </label>
+              <p class="form-error" role="alert" hidden></p>
+              <div class="records-actions">
+                <button class="btn primary" type="submit">Create account</button>
+              </div>
+              <p class="muted small">
+                At least 8 characters. We store a hash of the password, never the password, and nothing else about you.
+              </p>
+            </form>
+          </div>
+          <p class="muted small auth-note">
+            Signed in, the carriers you look up join your list and you can save their dates without the shared edit
+            code. Signing out does not delete anything.
+          </p>
+        </div>
+
+        <div id="account-signed-in" hidden>
+          <section class="card account-panel">
+            <div>
+              <p class="eyebrow">Signed in</p>
+              <h2 id="account-email">—</h2>
+              <p class="muted small" id="account-since"></p>
+            </div>
+            <button class="btn ghost" type="button" id="logout-btn">Sign out</button>
+          </section>
+
+          <section class="card account-panel account-carriers-panel">
+            <div>
+              <h2>Your carriers</h2>
+              <p class="muted small">Every USDOT number you check while signed in is added here.</p>
+            </div>
+            <ul class="account-carriers" id="account-carriers"></ul>
+            <div class="actions">
+              <button class="btn primary" type="button" data-go="app">Check a carrier</button>
+            </div>
+          </section>
+        </div>
       </div>
 
       <div id="view-about" hidden>

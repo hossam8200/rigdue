@@ -62,6 +62,27 @@ const SCHEMA = [
     created_at TEXT NOT NULL,
     delivered INTEGER DEFAULT 0
   )`,
+  // Accounts. The password column holds algorithm, cost, salt and hash in one string, and a
+  // session holds only the SHA-256 of its cookie token.
+  `CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  )`,
+  // The carriers an account has looked up, so its list follows the person, not the browser.
+  `CREATE TABLE IF NOT EXISTS user_carriers (
+    user_id INTEGER NOT NULL,
+    dot TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, dot)
+  )`,
 ];
 
 // Columns added after the first production release. Applied with ALTER TABLE so an
@@ -201,6 +222,10 @@ function memoryStore() {
   const basics = new Map();
   const profiles = new Map();
   const messages = [];
+  const users = [];
+  const sessions = new Map();
+  const userCarriers = new Map();
+  let nextUserId = 1;
   let nextDriverId = 1;
 
   return {
@@ -266,6 +291,50 @@ function memoryStore() {
     async saveMessage(entry) {
       messages.push({ id: messages.length + 1, ...entry });
       return messages.length;
+    },
+    async createUser({ email, passwordHash }) {
+      if (users.some((u) => u.email === email)) return null;
+      const user = { id: nextUserId, email, passwordHash, createdAt: new Date().toISOString() };
+      nextUserId += 1;
+      users.push(user);
+      return { id: user.id, email: user.email, createdAt: user.createdAt };
+    },
+    async getUserByEmail(email) {
+      return users.find((u) => u.email === email) || null;
+    },
+    async createSession(tokenHash, userId, expiresAt) {
+      sessions.set(tokenHash, { userId, expiresAt });
+    },
+    async getSessionUser(tokenHash) {
+      const session = sessions.get(tokenHash);
+      if (!session) return null;
+      if (Date.parse(session.expiresAt) < Date.now()) {
+        sessions.delete(tokenHash);
+        return null;
+      }
+      const user = users.find((u) => u.id === session.userId);
+      return user ? { id: user.id, email: user.email, createdAt: user.createdAt } : null;
+    },
+    async deleteSession(tokenHash) {
+      sessions.delete(tokenHash);
+    },
+    async addUserCarrier(userId, dot) {
+      const key = String(dot);
+      const set = userCarriers.get(userId) || new Set();
+      set.add(key);
+      userCarriers.set(userId, set);
+    },
+    async hasUserCarrier(userId, dot) {
+      const set = userCarriers.get(userId);
+      return Boolean(set && set.has(String(dot)));
+    },
+    async listUserCarriers(userId) {
+      const set = userCarriers.get(userId) || new Set();
+      return [...set]
+        .map((dot) => carriers.get(dot))
+        .filter(Boolean)
+        .sort((a, b) => String(a.legal_name).localeCompare(String(b.legal_name)))
+        .map(listShape);
     },
   };
 }
@@ -380,6 +449,73 @@ function d1Store(db) {
         .bind(entry.name, entry.email, entry.dot || null, entry.message, entry.created_at, entry.delivered ? 1 : 0)
         .run();
       return result.meta ? result.meta.last_row_id : null;
+    },
+    async createUser({ email, passwordHash }) {
+      const createdAt = new Date().toISOString();
+      try {
+        const result = await db
+          .prepare('INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?)')
+          .bind(email, passwordHash, createdAt)
+          .run();
+        return { id: result.meta ? result.meta.last_row_id : null, email, createdAt };
+      } catch (error) {
+        // The unique index is the duplicate check, so two sign-ups in the same second cannot both win.
+        if (/unique|constraint/i.test(String(error && error.message))) return null;
+        throw error;
+      }
+    },
+    async getUserByEmail(email) {
+      const row = await db
+        .prepare('SELECT id, email, password_hash, created_at FROM users WHERE email = ?')
+        .bind(email)
+        .first();
+      if (!row) return null;
+      return { id: row.id, email: row.email, passwordHash: row.password_hash, createdAt: row.created_at };
+    },
+    async createSession(tokenHash, userId, expiresAt) {
+      await db
+        .prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
+        .bind(tokenHash, userId, new Date().toISOString(), expiresAt)
+        .run();
+    },
+    async getSessionUser(tokenHash) {
+      const row = await db
+        .prepare(
+          'SELECT u.id, u.email, u.created_at, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?',
+        )
+        .bind(tokenHash)
+        .first();
+      if (!row) return null;
+      if (Date.parse(row.expires_at) < Date.now()) {
+        await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run();
+        return null;
+      }
+      return { id: row.id, email: row.email, createdAt: row.created_at };
+    },
+    async deleteSession(tokenHash) {
+      await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run();
+    },
+    async addUserCarrier(userId, dot) {
+      await db
+        .prepare('INSERT OR IGNORE INTO user_carriers (user_id, dot, added_at) VALUES (?, ?, ?)')
+        .bind(userId, String(dot), new Date().toISOString())
+        .run();
+    },
+    async hasUserCarrier(userId, dot) {
+      const row = await db
+        .prepare('SELECT 1 AS ok FROM user_carriers WHERE user_id = ? AND dot = ?')
+        .bind(userId, String(dot))
+        .first();
+      return Boolean(row);
+    },
+    async listUserCarriers(userId) {
+      const { results } = await db
+        .prepare(
+          'SELECT c.dot, c.legal_name, c.state, c.authority_status, c.power_units, c.source, c.checked_at FROM user_carriers u JOIN carriers c ON c.dot = u.dot WHERE u.user_id = ? ORDER BY c.legal_name',
+        )
+        .bind(userId)
+        .all();
+      return (results || []).map(listShape);
     },
   };
 }

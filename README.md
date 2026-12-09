@@ -29,6 +29,8 @@ The deployed hostname still carries the project's first working title, *truckfil
 ## What it does
 
 - **Readiness score** — 0–100 with a *Ready / Needs attention / Action needed* grade.
+- **Accounts** — register with an email and password. A signed-in lookup joins your own carrier list, and those
+  carriers accept your dates without the shared edit code. Reading a report needs no account.
 - **Severity-ranked gaps** — what is wrong, why it costs money, and what to do, each with its regulatory source.
 - **Twelve-month calendar** — every dated obligation for the next year, in the order it will hit.
 - **Your records** — the dates FMCSA never publishes (insurance expiry, UCR and IRP years, BOC-3, authority grant) plus CDL, medical card, MVR and Clearinghouse dates per driver. Entering them turns the gap list into a real expiry calendar and lifts the score cap.
@@ -59,7 +61,11 @@ shim, and falls back to an in-memory store when no D1 binding is present.
 | Method | Path | Returns |
 | --- | --- | --- |
 | `GET` | `/api/health` | `{ ok, store: "d1" \| "memory", fmcsa: boolean, safer: boolean, motus: boolean, sms: boolean, equipment: "nhtsa", fuel: "eia" }` |
-| `GET` | `/api/carriers` | carriers already looked up and saved, with source and last check time |
+| `GET` | `/api/carriers` | carriers already looked up and saved, with source and last check time — your own list when signed in |
+| `POST` | `/api/auth/register` | create an account with email and password; starts a session |
+| `POST` | `/api/auth/login` | sign in and start a session |
+| `POST` | `/api/auth/logout` | end the session and clear the cookie |
+| `GET` | `/api/auth/me` | the signed-in account and its carriers, or `{ user: null }` |
 | `GET` | `/api/report/:dot` | the full report for one USDOT number (404 if unknown) |
 | `PUT` | `/api/carrier/:dot/profile` | save insurance expiry and carrier, UCR/IRP year, BOC-3 status and agent, authority grant date; returns the rebuilt report |
 | `POST` | `/api/carrier/:dot/drivers` | add a driver with CDL, medical card, MVR and Clearinghouse dates |
@@ -69,9 +75,13 @@ shim, and falls back to an in-memory store when no D1 binding is present.
 | `GET` | `/api/equipment/:dot` | the carrier's trucks decoded from its inspection VINs, with open NHTSA recalls |
 | `GET` | `/api/vin?vin=…` | one VIN decoded through NHTSA vPIC and checked against the recall database |
 
-The three endpoints that write carrier records — `PUT profile`, `POST drivers`, `DELETE drivers/:id` — require the
-`x-rigdue-code` header set to the deployment's `EDIT_CODE`. Without a matching code they answer 401, and while no
-code is configured at all they answer 503. Reads stay public.
+The three endpoints that write carrier records — `PUT profile`, `POST drivers`, `DELETE drivers/:id` — accept either
+the `x-rigdue-code` header set to the deployment's `EDIT_CODE`, or a signed-in account that has looked that carrier
+up. Without either they answer 401 (or 403 when signed in but the carrier is not on your list), and while no code is
+configured they answer 503. Reads stay public.
+
+Accounts use a password hashed with PBKDF2-SHA-256 and a 30-day session in an `HttpOnly` cookie; only the SHA-256
+of the session token is stored. Ten wrong passwords from one address in ten minutes are refused.
 
 ```bash
 curl -s localhost:3002/api/health
@@ -109,6 +119,7 @@ worker/motus.js     MOTUS filings: insurance on file vs required, BOC-3 agent, g
 worker/sms.js       SMS open data: measure and alert per BASIC, inspections, violations, crashes
 worker/equipment.js NHTSA vPIC VIN decode and recall campaigns
 worker/fuel.js      weekly U.S. diesel price: EIA v2 API when a key is set, public page otherwise
+worker/auth.js      passwords (PBKDF2-SHA-256), session tokens and cookies
 public/             index.html, styles.css, app.js — the interface, no framework, no build
 scripts/dev.mjs     dependency-free local server
 deploy.json         Workers manifest

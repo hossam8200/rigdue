@@ -1,6 +1,8 @@
 const $ = (sel) => document.querySelector(sel);
 
 const state = { report: null, carriers: [], fuel: undefined };
+// The session is an HttpOnly cookie, so the page only ever learns who is signed in.
+const authState = { user: null };
 // The safety tables are read after the report is on screen, so this tracks the one lookup in
 // flight and which carrier it belongs to.
 const safetyState = { dot: null, loading: false };
@@ -970,6 +972,8 @@ async function loadReport(dot) {
     }
     renderReport(body);
     if (body.safetyPending) loadSafety(body.dot);
+    // The lookup just joined this account's list, so the chips and the account panel move.
+    if (authState.user) loadChips();
   } catch (err) {
     errorEl.textContent = 'Could not reach the server. Try again.';
     errorEl.hidden = false;
@@ -998,7 +1002,8 @@ async function loadChips() {
         return `<button class="chip" type="button" data-dot="${esc(c.dot)}"><span class="chip-dot" style="background:${dot}"></span>${esc(c.legalName)} · ${esc(c.dot)}</button>`;
       })
       .join('');
-    $('#chips').innerHTML = html ? '<span class="chips-label">Carriers you have checked:</span>' + html : '';
+    const label = authState.user ? 'Your carriers:' : 'Carriers you have checked:';
+    $('#chips').innerHTML = html ? `<span class="chips-label">${label}</span>` + html : '';
     $('#chips')
       .querySelectorAll('.chip')
       .forEach((chip) => chip.addEventListener('click', () => {
@@ -1007,6 +1012,116 @@ async function loadChips() {
       }));
   } catch {
     $('#chips').innerHTML = '';
+  }
+  paintAccountCarriers();
+}
+
+// ---------- accounts ----------
+
+async function loadAuth() {
+  try {
+    const res = await fetch('/api/auth/me');
+    const body = await res.json();
+    authState.user = res.ok ? body.user || null : null;
+  } catch {
+    authState.user = null;
+  }
+  paintAccount();
+  await loadChips();
+}
+
+function paintAccount() {
+  const user = authState.user;
+  const nav = $('#nav-account');
+  if (nav) nav.textContent = user ? 'My account' : 'Sign in';
+  const signedOut = $('#account-signed-out');
+  const signedIn = $('#account-signed-in');
+  if (signedOut) signedOut.hidden = Boolean(user);
+  if (signedIn) signedIn.hidden = !user;
+  if (!user) return;
+  $('#account-email').textContent = user.email;
+  const since = user.createdAt ? String(user.createdAt).slice(0, 10) : '';
+  $('#account-since').textContent = since ? 'Member since ' + fmtDate(since) : '';
+}
+
+function paintAccountCarriers() {
+  const list = $('#account-carriers');
+  if (!list) return;
+  if (!state.carriers.length) {
+    list.innerHTML = '<li class="muted small">No carriers yet. Check a USDOT number and it appears here.</li>';
+    return;
+  }
+  list.innerHTML = state.carriers
+    .map((c) => `<li><button class="text-link" type="button" data-dot="${esc(c.dot)}">${esc(c.legalName)} · ${esc(c.dot)}</button></li>`)
+    .join('');
+  list.querySelectorAll('button[data-dot]').forEach((button) => {
+    button.addEventListener('click', () => {
+      window.location.hash = '#check';
+      $('#dot').value = button.dataset.dot;
+      loadReport(button.dataset.dot);
+    });
+  });
+}
+
+async function submitAuth(form, path) {
+  const errorEl = form.querySelector('.form-error');
+  const button = form.querySelector('button[type="submit"]');
+  errorEl.hidden = true;
+  const data = new FormData(form);
+  const password = String(data.get('password') || '');
+
+  if (path === '/api/auth/register' && password !== String(data.get('confirm') || '')) {
+    errorEl.textContent = 'The two passwords are different.';
+    errorEl.hidden = false;
+    return;
+  }
+
+  button.disabled = true;
+  try {
+    const res = await fetch(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: data.get('email') || '', password }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || 'Could not sign in.');
+    form.reset();
+    await loadAuth();
+  } catch (err) {
+    errorEl.textContent = err.message;
+    errorEl.hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function wireAuth() {
+  const loginForm = $('#login-form');
+  const registerForm = $('#register-form');
+  if (loginForm) {
+    loginForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      submitAuth(loginForm, '/api/auth/login');
+    });
+  }
+  if (registerForm) {
+    registerForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      submitAuth(registerForm, '/api/auth/register');
+    });
+  }
+  const logout = $('#logout-btn');
+  if (logout) {
+    logout.addEventListener('click', async () => {
+      logout.disabled = true;
+      try {
+        await fetch('/api/auth/logout', { method: 'POST' });
+      } catch {
+        /* the cookie is cleared server-side when it can be; the panel refreshes below */
+      }
+      await loadAuth();
+      logout.disabled = false;
+    });
   }
 }
 
@@ -1063,13 +1178,14 @@ $('#print-btn').addEventListener('click', () => window.print());
 
 // Top-level views: the compliance check, the product page and the team page. The hash is the
 // source of truth, so /#about and /#about-us can be linked to directly.
-const VIEWS = { app: 'view-app', about: 'view-about', aboutus: 'view-aboutus' };
-const VIEW_HASH = { app: '#check', about: '#about', aboutus: '#about-us' };
+const VIEWS = { app: 'view-app', about: 'view-about', aboutus: 'view-aboutus', account: 'view-account' };
+const VIEW_HASH = { app: '#check', about: '#about', aboutus: '#about-us', account: '#account' };
 
 function currentView() {
   const hash = window.location.hash;
   if (hash === '#about') return 'about';
   if (hash === '#about-us') return 'aboutus';
+  if (hash === '#account') return 'account';
   return 'app';
 }
 
@@ -1103,4 +1219,5 @@ function wireNav() {
 wireTabs();
 wireNav();
 wireContactForm();
-loadChips();
+wireAuth();
+loadAuth();

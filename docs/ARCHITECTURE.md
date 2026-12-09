@@ -10,7 +10,9 @@ repository are exactly the files that are deployed.
 GET /                        -> env.ASSETS (public/index.html)
 GET /api/health              -> store probe
 GET /api/fuel                -> EIA weekly diesel price (cached six hours)
-GET /api/carriers            -> store.listCarriers()
+GET /api/carriers            -> the signed-in account's carriers, else every stored carrier
+GET /api/auth/me             -> the session's account and carriers
+POST /api/auth/register|login|logout -> accounts and sessions
 GET /api/report/264184       -> store.getCarrier() -> census/SAFER/MOTUS + save if missing -> buildReport()
 GET /api/carrier/264184/safety -> the four SMS tables (skipped when the stored snapshot is fresh) -> buildReport()
 anything else (404, GET)     -> index.html (single page, hash routing)
@@ -32,6 +34,7 @@ return `{ error: "Unexpected server error" }` with status 500 rather than leakin
 | `worker/sms.js` | SMS open data: measure and alert per BASIC, recent inspections and violations, repeat codes, crashes, inspection VINs | HTTP |
 | `worker/equipment.js` | NHTSA vPIC VIN decode and recall campaigns, cached per isolate | HTTP |
 | `worker/fuel.js` | weekly U.S. diesel price for the cost-per-mile panel; EIA v2 API or its public weekly page, cached six hours | HTTP |
+| `worker/auth.js` | password hashing, session tokens, cookie serialisation | **none — pure** |
 
 `rules.js` is deliberately pure: `buildReport(record, now = new Date())` takes a carrier record, its drivers
 and its BASIC rows, and returns the report object. That makes the domain logic testable without a database, a
@@ -103,6 +106,21 @@ Two levels of navigation, both hash-based:
 Printing is a stylesheet concern, not a second renderer: `@media print` hides the chrome, the tabs and the
 about views, and prints the visible panel as a one-page snapshot.
 
+## Accounts
+
+Registration is email and password only. `worker/auth.js` hashes the password with PBKDF2-SHA-256 (100,000
+iterations, 16-byte salt — the Workers runtime caps PBKDF2 at 100,000) and stores algorithm, cost, salt and hash in one column, so the cost can be raised later
+and old rows still verify. A login stores a random 32-byte token in an `HttpOnly; SameSite=Lax` cookie and keeps only
+the token's SHA-256 in `sessions`, so a copy of the database cannot be replayed as a login. Sessions last 30 days.
+
+A signed-in lookup writes a `user_carriers` row, which is what makes the carrier list personal and what authorises
+`PUT profile` / `POST drivers` without the shared edit code. Anonymous reads are unchanged: any USDOT number is still
+public to look up. Ten failed passwords from one address in ten minutes are refused per isolate; that counter is not
+shared between isolates, so a distributed attempt is only slowed.
+
+The interface puts the two forms on the `#account` view and swaps that view for the signed-in panel. It learns the
+account from `GET /api/auth/me`, never from a value it stores itself.
+
 ## Deployment
 
 `deploy.json` is a Workers static-assets manifest. Every worker module is listed explicitly — the platform
@@ -111,7 +129,10 @@ manifest. `spa: false`, and the Worker itself falls back to `index.html` for unk
 
 ## Known limits
 
-- No authentication, no accounts: the record set is every USDOT number that has been looked up, saved globally.
+- Accounts have no password reset and no email verification yet; there is no transactional email for them.
+- A carrier can be linked to more than one account, so "ownership" is a list membership, not an exclusive claim.
+- The failed-login counter lives in one isolate's memory, so it slows a brute-force attempt but does not stop it
+  across isolates.
 - Reports are computed per request; there is no nightly job and no notification channel yet.
 - `authority_granted` comes from MOTUS when FMCSA has a record; for a carrier MOTUS has never seen it stays
   null, so new-entrant timing is unknown for that record.

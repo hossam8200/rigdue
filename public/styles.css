@@ -1176,3 +1176,62 @@ input[type="email"] {
   font-size: 12px;
   line-height: 1.45;
 }
+
+/* ---------- accounts ---------- */
+.auth-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 18px;
+  margin-top: 22px;
+}
+
+.auth-form {
+  margin: 0;
+}
+
+.auth-form .records-actions {
+  margin-top: 4px;
+}
+
+.auth-note {
+  margin-top: 16px;
+  max-width: 60ch;
+}
+
+.account-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+
+.account-panel h2 {
+  font-size: 19px;
+  margin-bottom: 2px;
+}
+
+.account-carriers-panel {
+  display: block;
+}
+
+.account-carriers {
+  list-style: none;
+  margin: 16px 0 4px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.account-carriers li {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: #fbfaf6;
+}
+
+.account-carriers .text-link {
+  font-size: 14px;
+}

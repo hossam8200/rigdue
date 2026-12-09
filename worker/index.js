@@ -4,6 +4,17 @@ import { fetchCarrierFromFmcsa } from './fmcsa.js';
 import { fetchDieselPrice } from './fuel.js';
 import { buildEquipment, lookupVin, VIN_RE } from './equipment.js';
 import { fetchSms } from './sms.js';
+import {
+  SESSION_COOKIE,
+  SESSION_DAYS,
+  clearSessionCookie,
+  hashPassword,
+  newSessionToken,
+  parseCookies,
+  sessionCookie,
+  tokenHash,
+  verifyPassword,
+} from './auth.js';
 
 const JSON_HEADERS = {
   'content-type': 'application/json; charset=utf-8',
@@ -19,6 +30,29 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
+}
+
+// A response that also starts or ends a session.
+function jsonWithCookie(data, cookie, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...JSON_HEADERS, 'set-cookie': cookie },
+  });
+}
+
+const isSecure = (request) => new URL(request.url).protocol === 'https:';
+
+// The signed-in account for this request, or null. Reads the cookie, hashes the token and
+// looks the session up, so an expired or stale token is simply anonymous.
+async function currentUser(request, store) {
+  const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
+  if (!token) return null;
+  try {
+    return await store.getSessionUser(await tokenHash(token));
+  } catch (error) {
+    console.error('Could not read the session:', error && error.message);
+    return null;
+  }
 }
 
 // Records and driver dates are typed in by the carrier, so writing them needs the
@@ -43,6 +77,56 @@ async function editCodeProblem(request, env) {
 
 function denyWrite(problem) {
   return json({ error: problem.error, editCode: true }, problem.status);
+}
+
+// A write needs either the deployment's edit code or a signed-in account that has looked this
+// carrier up. That lets a registered carrier keep its own dates while an anonymous visitor
+// still cannot change a record without the shared code.
+async function writeProblem(request, env, dot, store) {
+  const given = request.headers.get('x-rigdue-code') || '';
+  if (env.EDIT_CODE && given) {
+    const problem = await editCodeProblem(request, env);
+    if (!problem) return null;
+  }
+
+  const user = await currentUser(request, store);
+  if (user && (await store.hasUserCarrier(user.id, dot))) return null;
+
+  if (!env.EDIT_CODE && !user) {
+    return {
+      status: 503,
+      error: 'Sign in and check this carrier first, or set an edit code on this deployment.',
+    };
+  }
+  if (!env.EDIT_CODE) {
+    return { status: 403, error: 'Check this carrier while signed in, then you can save its dates.' };
+  }
+  return { status: 401, error: 'That edit code is not right.' };
+}
+
+// Ten wrong passwords in ten minutes from one address and the address waits, per email.
+const THROTTLE_WINDOW_MS = 10 * 60 * 1000;
+const THROTTLE_MAX = 10;
+const attempts = new Map();
+
+const throttleKey = (request, email) =>
+  (request.headers.get('cf-connecting-ip') || 'local') + '|' + String(email || '');
+
+function attemptBlocked(key) {
+  const entry = attempts.get(key);
+  if (!entry) return false;
+  if (Date.now() - entry.first > THROTTLE_WINDOW_MS) {
+    attempts.delete(key);
+    return false;
+  }
+  return entry.count >= THROTTLE_MAX;
+}
+
+function noteAttempt(key) {
+  const now = Date.now();
+  const entry = attempts.get(key);
+  if (!entry || now - entry.first > THROTTLE_WINDOW_MS) attempts.set(key, { first: now, count: 1 });
+  else entry.count += 1;
 }
 
 async function readJson(request) {
@@ -167,12 +251,12 @@ async function handleProfile(request, env, dot) {
     return json({ error: 'Method not allowed' }, 405);
   }
 
+  const store = await getStore(env);
   if (request.method !== 'GET') {
-    const problem = await editCodeProblem(request, env);
+    const problem = await writeProblem(request, env, dot, store);
     if (problem) return denyWrite(problem);
   }
 
-  const store = await getStore(env);
   const record = await loadCarrier(store, dot, env);
   if (!record) return json({ error: 'No record found for USDOT ' + dot }, 404);
   if (request.method === 'GET') return json(shapeReport(record));
@@ -238,7 +322,7 @@ async function handleDrivers(request, env, dot, driverId) {
 
   if (driverId) {
     if (request.method !== 'DELETE') return json({ error: 'Method not allowed' }, 405);
-    const problem = await editCodeProblem(request, env);
+    const problem = await writeProblem(request, env, dot, store);
     if (problem) return denyWrite(problem);
     await store.deleteDriver(dot, driverId);
     return json(shapeReport(await store.getCarrier(dot)));
@@ -247,7 +331,7 @@ async function handleDrivers(request, env, dot, driverId) {
   if (request.method === 'GET') return json({ drivers: record.drivers });
   if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
-  const problem = await editCodeProblem(request, env);
+  const problem = await writeProblem(request, env, dot, store);
   if (problem) return denyWrite(problem);
 
   const body = await readJson(request);
@@ -349,6 +433,73 @@ async function handleContact(request, env) {
   return json({ ok: true, emailed: entry.delivered });
 }
 
+async function handleAuth(request, env, path) {
+  const store = await getStore(env);
+
+  if (path === '/api/auth/me') {
+    if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
+    const user = await currentUser(request, store);
+    if (!user) return json({ user: null });
+    return json({ user: { email: user.email, createdAt: user.createdAt }, carriers: await store.listUserCarriers(user.id) });
+  }
+
+  if (path === '/api/auth/logout') {
+    if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+    const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
+    if (token) await store.deleteSession(await tokenHash(token));
+    return jsonWithCookie({ ok: true }, clearSessionCookie(isSecure(request)));
+  }
+
+  if (path !== '/api/auth/register' && path !== '/api/auth/login') {
+    return json({ error: 'Not found' }, 404);
+  }
+  if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+
+  const body = await readJson(request);
+  if (!body) return json({ error: 'Send a JSON body with email and password.' }, 400);
+
+  const email = String(body.email || '').trim().toLowerCase().slice(0, 120);
+  const password = String(body.password || '');
+  if (!EMAIL_RE.test(email)) return json({ error: 'Enter a valid email address.' }, 400);
+  if (!password) return json({ error: 'Enter a password.' }, 400);
+
+  const key = throttleKey(request, email);
+  if (attemptBlocked(key)) {
+    return json({ error: 'Too many attempts from this address. Try again in ten minutes.' }, 429);
+  }
+
+  let user = null;
+  if (path === '/api/auth/register') {
+    if (password.length < 8) return json({ error: 'Use a password of at least 8 characters.' }, 400);
+    if (password.length > 200) return json({ error: 'That password is too long.' }, 400);
+    noteAttempt(key);
+    user = await store.createUser({ email, passwordHash: await hashPassword(password) });
+    if (!user) return json({ error: 'An account with that email already exists. Sign in instead.' }, 409);
+  } else {
+    noteAttempt(key);
+    const found = await store.getUserByEmail(email);
+    if (found) {
+      if (await verifyPassword(password, found.passwordHash)) user = found;
+    } else {
+      // Hash anyway, so a missing address costs the same time as a wrong password.
+      await hashPassword(password);
+    }
+    if (!user) return json({ error: 'That email and password do not match an account.' }, 401);
+  }
+
+  const token = newSessionToken();
+  await store.createSession(
+    await tokenHash(token),
+    user.id,
+    new Date(Date.now() + SESSION_DAYS * 86400000).toISOString(),
+  );
+  return jsonWithCookie(
+    { user: { email: user.email, createdAt: user.createdAt } },
+    sessionCookie(token, { secure: isSecure(request) }),
+    path === '/api/auth/register' ? 201 : 200,
+  );
+}
+
 async function handleApi(request, env, url) {
   const path = url.pathname.replace(/\/+$/, '');
 
@@ -375,10 +526,13 @@ async function handleApi(request, env, url) {
 
   if (path === '/api/contact') return handleContact(request, env);
 
+  if (path.startsWith('/api/auth/')) return handleAuth(request, env, path);
+
   if (path === '/api/carriers' && request.method === 'GET') {
     const store = await getStore(env);
-    const carriers = await store.listCarriers();
-    return json({ carriers });
+    const user = await currentUser(request, store);
+    const carriers = user ? await store.listUserCarriers(user.id) : await store.listCarriers();
+    return json({ carriers, signedIn: Boolean(user) });
   }
 
   // Equipment and open recalls for the trucks FMCSA has seen at a scale. Read-only, no key.
@@ -420,6 +574,9 @@ async function handleApi(request, env, url) {
       );
     }
 
+    // A signed-in lookup joins that account's list, which is also what lets it save dates.
+    const user = await currentUser(request, store);
+    if (user) await store.addUserCarrier(user.id, dot);
     return json(shapeReport(record));
   }
 

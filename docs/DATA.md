@@ -79,6 +79,19 @@ or a deployment without `RESEND_API_KEY`.
 | `created_at` | TEXT | ISO timestamp |
 | `delivered` | INTEGER | 1 when Resend accepted the email |
 
+### `users`, `sessions`, `user_carriers`
+
+Accounts, kept apart from carrier records so a lookup never touches them.
+
+| Table | Column | Notes |
+| --- | --- | --- |
+| `users` | `id`, `email`, `password_hash`, `created_at` | `email` is unique and lowercased; the hash column holds `pbkdf2-sha256$cost$salt$hash` |
+| `sessions` | `token_hash`, `user_id`, `created_at`, `expires_at` | the SHA-256 of the cookie token, never the token |
+| `user_carriers` | `user_id`, `dot`, `added_at` | written when a signed-in account looks a carrier up |
+
+Nothing else is stored about a person: no name, no phone, no address, no login history. Deleting a row from `users`
+leaves its `user_carriers` rows orphaned but harmless.
+
 ### `drivers`
 
 | Column | Type | Notes |
