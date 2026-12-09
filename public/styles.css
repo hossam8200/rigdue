@@ -1389,3 +1389,158 @@ input[type="email"] {
 .checklist {
   page-break-inside: avoid;
 }
+
+/* ---------- what changed, search and files ---------- */
+.report-notice {
+  margin-top: 12px;
+  padding: 12px 16px;
+  border-left: 3px solid var(--amber, #e9b65a);
+}
+
+.report-notice .notice-line {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.report-notice .notice-line + .notice-line {
+  margin-top: 6px;
+}
+
+.dash-tools {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0 4px;
+}
+
+.dash-tools input,
+.dash-tools select {
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.dash-tools input {
+  flex: 1 1 200px;
+}
+
+#document-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+
+/* ---------- broker page ---------- */
+.broker-page {
+  background: #f4f1ea;
+  margin: 0;
+  padding: 28px 16px;
+}
+
+.broker-sheet {
+  max-width: 820px;
+  margin: 0 auto;
+  background: #fff;
+  border: 1px solid var(--line, #e2ddd0);
+  border-radius: 12px;
+  padding: 28px;
+}
+
+.broker-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.broker-head h1 {
+  font-size: 24px;
+  margin: 4px 0 6px;
+}
+
+.broker-score {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: right;
+}
+
+.broker-score span {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-top: 6px;
+}
+
+.broker-score.ready {
+  color: #1f7a4d;
+}
+
+.broker-score.watch {
+  color: #a9720f;
+}
+
+.broker-score.action {
+  color: #a92b2b;
+}
+
+.broker-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px 20px;
+  margin: 22px 0;
+}
+
+.broker-facts dt {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #6b6558;
+}
+
+.broker-facts dd {
+  margin: 2px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.broker-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.broker-table th,
+.broker-table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line, #e2ddd0);
+  vertical-align: top;
+}
+
+.broker-table .sev.critical {
+  color: #a92b2b;
+  font-weight: 600;
+}
+
+.broker-table .sev.warning {
+  color: #a9720f;
+  font-weight: 600;
+}
+
+.broker-page .muted {
+  color: #6b6558;
+}
+
+.broker-page .small {
+  font-size: 12px;
+}

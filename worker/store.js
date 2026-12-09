@@ -126,6 +126,44 @@ const SCHEMA = [
     expires_at TEXT NOT NULL,
     accepted_at TEXT
   )`,
+  // One account owns a carrier. Anyone may read it, but only the owner (or a member the owner
+  // invited) changes its dates. The share token is the key to the broker-readable page.
+  `CREATE TABLE IF NOT EXISTS carrier_owners (
+    dot TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    claimed_at TEXT NOT NULL,
+    share_token TEXT
+  )`,
+  // Proof files the carrier uploads: the insurance certificate, medical cards, MVRs. The bytes
+  // live in the database, capped well under the row limit, so no extra service is needed.
+  `CREATE TABLE IF NOT EXISTS documents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    dot TEXT NOT NULL,
+    name TEXT NOT NULL,
+    mime TEXT,
+    size INTEGER,
+    data TEXT,
+    created_at TEXT NOT NULL
+  )`,
+  // One row per deadline and account that has already had its reminder email.
+  `CREATE TABLE IF NOT EXISTS reminders (
+    user_id INTEGER NOT NULL,
+    dot TEXT NOT NULL,
+    item_key TEXT NOT NULL,
+    milestone INTEGER NOT NULL,
+    sent_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, dot, item_key, milestone)
+  )`,
+  // The last report an account saw, so the next visit can say what moved since.
+  `CREATE TABLE IF NOT EXISTS visits (
+    user_id INTEGER NOT NULL,
+    dot TEXT NOT NULL,
+    seen_at TEXT NOT NULL,
+    score INTEGER,
+    gaps TEXT,
+    PRIMARY KEY (user_id, dot)
+  )`,
 ];
 
 // Columns added after the first production release. Applied with ALTER TABLE so an
@@ -277,7 +315,12 @@ function memoryStore() {
   const changes = [];
   const emailTokens = new Map();
   const invites = [];
+  const owners = new Map();
+  const documents = [];
+  const reminders = new Set();
+  const visits = new Map();
   let nextUserId = 1;
+  let nextDocId = 1;
   let nextDriverId = 1;
 
   return {
@@ -353,6 +396,10 @@ function memoryStore() {
     },
     async getUserByEmail(email) {
       return users.find((u) => u.email === email) || null;
+    },
+    async getUserById(id) {
+      const user = users.find((u) => u.id === Number(id));
+      return user ? { id: user.id, email: user.email, createdAt: user.createdAt } : null;
     },
     async createSession(tokenHash, userId, expiresAt) {
       sessions.set(tokenHash, { userId, expiresAt });
@@ -511,6 +558,78 @@ function memoryStore() {
       }
       return removed;
     },
+    async claimCarrier(dot, userId) {
+      const key = String(dot);
+      const owner = owners.get(key);
+      if (owner) return { claimed: owner.userId === userId, ownerId: owner.userId, token: owner.token || null };
+      const token = null;
+      owners.set(key, { userId, claimedAt: new Date().toISOString(), token });
+      return { claimed: true, ownerId: userId, token };
+    },
+    async getCarrierOwner(dot) {
+      const owner = owners.get(String(dot));
+      return owner ? { userId: owner.userId, token: owner.token || null } : null;
+    },
+    async setShareToken(dot, userId, token) {
+      const owner = owners.get(String(dot));
+      if (!owner || owner.userId !== userId) return false;
+      owner.token = token;
+      return true;
+    },
+    async getCarrierByShareToken(token) {
+      for (const [dot, owner] of owners) if (owner.token && owner.token === token) return { dot, userId: owner.userId };
+      return null;
+    },
+    async addDocument({ userId, dot, name, mime, size, data }) {
+      const row = {
+        id: nextDocId,
+        userId,
+        dot: String(dot),
+        name,
+        mime: mime || null,
+        size: size || 0,
+        data,
+        createdAt: new Date().toISOString(),
+      };
+      nextDocId += 1;
+      documents.push(row);
+      return { id: row.id, name: row.name, mime: row.mime, size: row.size, createdAt: row.createdAt };
+    },
+    async listDocuments(userId, dot) {
+      return documents
+        .filter((d) => d.userId === userId && String(d.dot) === String(dot))
+        .map((d) => ({ id: d.id, name: d.name, mime: d.mime, size: d.size, createdAt: d.createdAt }))
+        .sort((a, b) => b.id - a.id);
+    },
+    async getDocument(id) {
+      const found = documents.find((d) => String(d.id) === String(id));
+      return found ? { ...found } : null;
+    },
+    async deleteDocument(userId, id) {
+      const index = documents.findIndex((d) => d.userId === userId && String(d.id) === String(id));
+      if (index < 0) return false;
+      documents.splice(index, 1);
+      return true;
+    },
+    async reminderSent(userId, dot, key, milestone) {
+      return reminders.has([userId, dot, key, milestone].join('|'));
+    },
+    async markReminder(userId, dot, key, milestone) {
+      reminders.add([userId, dot, key, milestone].join('|'));
+      return true;
+    },
+    async getVisit(userId, dot) {
+      const row = visits.get(String(userId) + '|' + String(dot));
+      return row ? { ...row } : null;
+    },
+    async saveVisit(userId, dot, { score, gaps }) {
+      visits.set(String(userId) + '|' + String(dot), {
+        seenAt: new Date().toISOString(),
+        score,
+        gaps: JSON.stringify(gaps || []),
+      });
+      return true;
+    },
     async listDigestUsers() {
       return users
         .filter((u) => u.digest !== false)
@@ -656,6 +775,10 @@ function d1Store(db) {
         .first();
       if (!row) return null;
       return { id: row.id, email: row.email, passwordHash: row.password_hash, createdAt: row.created_at };
+    },
+    async getUserById(id) {
+      const row = await db.prepare('SELECT id, email, created_at FROM users WHERE id = ?').bind(Number(id)).first();
+      return row ? { id: row.id, email: row.email, createdAt: row.created_at } : null;
     },
     async createSession(tokenHash, userId, expiresAt) {
       await db
@@ -843,6 +966,101 @@ function d1Store(db) {
         .bind(memberId, ownerId)
         .run();
       return Boolean(result.meta && result.meta.changes);
+    },
+    async claimCarrier(dot, userId) {
+      const key = String(dot);
+      const existing = await db.prepare('SELECT user_id, share_token FROM carrier_owners WHERE dot = ?').bind(key).first();
+      if (existing) {
+        return { claimed: existing.user_id === userId, ownerId: existing.user_id, token: existing.share_token || null };
+      }
+      try {
+        await db
+          .prepare('INSERT INTO carrier_owners (dot, user_id, claimed_at) VALUES (?, ?, ?)')
+          .bind(key, userId, new Date().toISOString())
+          .run();
+        return { claimed: true, ownerId: userId, token: null };
+      } catch (error) {
+        // Two first lookups in the same second: the primary key decides the owner.
+        if (!/unique|constraint/i.test(String(error && error.message))) throw error;
+        const row = await db.prepare('SELECT user_id, share_token FROM carrier_owners WHERE dot = ?').bind(key).first();
+        return { claimed: row && row.user_id === userId, ownerId: row ? row.user_id : null, token: row ? row.share_token : null };
+      }
+    },
+    async getCarrierOwner(dot) {
+      const row = await db.prepare('SELECT user_id, share_token FROM carrier_owners WHERE dot = ?').bind(String(dot)).first();
+      return row ? { userId: row.user_id, token: row.share_token || null } : null;
+    },
+    async setShareToken(dot, userId, token) {
+      const result = await db
+        .prepare('UPDATE carrier_owners SET share_token = ? WHERE dot = ? AND user_id = ?')
+        .bind(token, String(dot), userId)
+        .run();
+      return Boolean(result.meta && result.meta.changes);
+    },
+    async getCarrierByShareToken(token) {
+      const row = await db.prepare('SELECT dot, user_id FROM carrier_owners WHERE share_token = ?').bind(String(token)).first();
+      return row ? { dot: row.dot, userId: row.user_id } : null;
+    },
+    async addDocument({ userId, dot, name, mime, size, data }) {
+      const createdAt = new Date().toISOString();
+      const result = await db
+        .prepare('INSERT INTO documents (user_id, dot, name, mime, size, data, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind(userId, String(dot), name, mime || null, size || 0, data, createdAt)
+        .run();
+      return { id: result.meta ? result.meta.last_row_id : null, name, mime: mime || null, size: size || 0, createdAt };
+    },
+    async listDocuments(userId, dot) {
+      const { results } = await db
+        .prepare('SELECT id, name, mime, size, created_at FROM documents WHERE user_id = ? AND dot = ? ORDER BY id DESC')
+        .bind(userId, String(dot))
+        .all();
+      return (results || []).map((row) => ({ id: row.id, name: row.name, mime: row.mime, size: row.size, createdAt: row.created_at }));
+    },
+    async getDocument(id) {
+      const row = await db.prepare('SELECT id, user_id, dot, name, mime, size, data, created_at FROM documents WHERE id = ?').bind(id).first();
+      if (!row) return null;
+      return {
+        id: row.id,
+        userId: row.user_id,
+        dot: row.dot,
+        name: row.name,
+        mime: row.mime,
+        size: row.size,
+        data: row.data,
+        createdAt: row.created_at,
+      };
+    },
+    async deleteDocument(userId, id) {
+      const result = await db.prepare('DELETE FROM documents WHERE id = ? AND user_id = ?').bind(id, userId).run();
+      return Boolean(result.meta && result.meta.changes);
+    },
+    async reminderSent(userId, dot, key, milestone) {
+      const row = await db
+        .prepare('SELECT 1 AS ok FROM reminders WHERE user_id = ? AND dot = ? AND item_key = ? AND milestone = ?')
+        .bind(userId, String(dot), String(key), milestone)
+        .first();
+      return Boolean(row);
+    },
+    async markReminder(userId, dot, key, milestone) {
+      await db
+        .prepare('INSERT OR REPLACE INTO reminders (user_id, dot, item_key, milestone, sent_at) VALUES (?, ?, ?, ?, ?)')
+        .bind(userId, String(dot), String(key), milestone, new Date().toISOString())
+        .run();
+      return true;
+    },
+    async getVisit(userId, dot) {
+      const row = await db
+        .prepare('SELECT seen_at, score, gaps FROM visits WHERE user_id = ? AND dot = ?')
+        .bind(userId, String(dot))
+        .first();
+      return row ? { seenAt: row.seen_at, score: row.score, gaps: row.gaps } : null;
+    },
+    async saveVisit(userId, dot, { score, gaps }) {
+      await db
+        .prepare('INSERT OR REPLACE INTO visits (user_id, dot, seen_at, score, gaps) VALUES (?, ?, ?, ?, ?)')
+        .bind(userId, String(dot), new Date().toISOString(), score, JSON.stringify(gaps || []))
+        .run();
+      return true;
     },
     async listDigestUsers() {
       const { results } = await db

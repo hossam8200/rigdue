@@ -18,6 +18,6 @@
     "enabled": true
   },
   "triggers": {
-    "crons": ["0 13 * * 1"]
+    "crons": ["0 13 * * 1", "30 13 * * *"]
   }
 }

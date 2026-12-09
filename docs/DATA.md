@@ -92,6 +92,10 @@ Accounts, kept apart from carrier records so a lookup never touches them.
 | `changes` | `id`, `user_id`, `dot`, `field`, `old_value`, `new_value`, `created_at` | the change log for entered dates and drivers |
 | `email_tokens` | `token_hash`, `user_id`, `kind`, `expires_at` | one-use links: `verify` and `reset`, hashed and deleted on use |
 | `invites` | `id`, `token_hash`, `owner_id`, `email`, `role`, `expires_at`, `accepted_at` | team invitations, valid 14 days |
+| `carrier_owners` | `dot`, `user_id`, `claimed_at`, `share_token` | the one account that owns a carrier, plus the key of its read-only broker page |
+| `documents` | `id`, `user_id`, `dot`, `name`, `mime`, `size`, `data`, `created_at` | proof files as base64 in the row, capped at 1.4 MB and 20 per carrier, so no bucket is needed |
+| `reminders` | `user_id`, `dot`, `item_key`, `milestone`, `sent_at` | one row per deadline and band (90, 30, 7), so a reminder is never sent twice |
+| `visits` | `user_id`, `dot`, `seen_at`, `score`, `gaps` | the last report this account saw, for the "since your last visit" note |
 
 `users` also carries `verified` (address confirmed), `calendar_token` (the private calendar link key) and
 `digest` (1 while the Monday email is on).

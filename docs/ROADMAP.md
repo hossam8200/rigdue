@@ -15,6 +15,9 @@ and no support rota.
 - [x] About page and in-product overview
 - [x] Email and password accounts: a session cookie, a per-account carrier list, and dates you can save without the shared edit code
 - [x] Dashboard, private calendar subscription, done tracking, team seats, CSV/JSON export, printable checklists, password reset and the Monday digest
+- [x] Dated reminders at 90, 30 and 7 days, one per deadline, from a daily Cron Trigger
+- [x] One owner per carrier, a one-use email sign-in link, a document store and a read-only broker page
+- [x] Carrier search and sort, and a "since your last visit" note on each report
 - [x] About us page with the co-founder profile
 - [x] Product documentation under `docs/`
 - [x] Repository published at github.com/hossam8200/rigdue
@@ -25,15 +28,12 @@ and no support rota.
 
 ## Next — make it a product someone can pay for
 
-1. **Carrier accounts and saved fleets.** Sign in with email, add a carrier, add drivers, keep the record
-   between visits. This is the difference between a demo and a tool.
-2. **Email reminders.** A daily cron evaluates every saved carrier and sends at 90 / 30 / 7 days before each
-   obligation, plus a Monday digest. This is the feature that prevents a lapse, and the reason a carrier keeps
-   paying.
-3. **Self-serve entry for the unverified three.** Insurance expiry, UCR year and BOC-3 are not in any public
-   FMCSA feed (the L&I site is captcha-gated). A short per-carrier form turns those from "unverified" into real
-   dates, and is what lets a complete record finally reach *Ready*.
-4. **Pricing page and checkout.** A single seat per carrier, monthly, cancel anytime. Sold by the report, not
+1. **Turn on email delivery.** `RESEND_API_KEY` is not set on the deployment, so reset, confirmation, invite and
+   reminder mail is created and logged but not sent. Nothing else on this list matters until it is set.
+2. **Self-serve entry for the unverified three.** Insurance expiry, UCR year and BOC-3 are not in any public
+   FMCSA feed (the L&I site is captcha-gated). The per-carrier form exists; the next step is to prompt for
+   the three fields right after a first lookup, so a complete record can reach *Ready*.
+3. **Pricing page and checkout.** A single seat per carrier, monthly, cancel anytime. Sold by the report, not
    by a call.
 
 ## Later — only if the first two land

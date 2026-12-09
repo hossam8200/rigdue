@@ -9,7 +9,7 @@ this file is both the record of that migration and the runbook for repeating it.
 | Live URL | https://rigdue.hossam-8200.workers.dev |
 | Account ID | `e6a8cd520f751f09b304c5b3d6a85fe3` |
 | D1 database | `rigdue` — `64140f65-549d-4bd4-baf7-3b06f8ef615c` (region WNAM) |
-| Tables | `carriers`, `drivers`, `basics`, `profiles`, `messages` — created on the first request |
+| Tables | `carriers`, `drivers`, `basics`, `profiles`, `messages`, `users`, `sessions`, `user_carriers`, `done_items`, `changes`, `email_tokens`, `invites`, `carrier_owners`, `documents`, `reminders`, `visits` — created on the first request |
 | Deployed | 2026-12-03, 2026-12-06 with the edit code, 2026-12-07 with MOTUS filings and the EIA diesel price; verified: health `d1`/`safer`/`motus`/`fuel`, `/api/report/264184` (score 75, $5M on file against $1M required), `/api/report/3874928` (79, backfilled), `/api/report/4845581` (a live suspension notice, critical), `/api/fuel` (2026-11-30, $5.474), page + assets, and writes refused without a code |
 
 Everything is already in the repository: `wrangler.jsonc` (Worker + assets + D1 binding), `worker/schema.sql`

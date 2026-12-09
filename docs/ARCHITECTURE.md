@@ -134,10 +134,22 @@ same weights as `buildReport`. The rule itself never changes, so clearing the ti
 tick is per account, not per carrier: a spouse and a dispatcher keep their own checklists.
 
 Automation: `worker/calendar.js` turns each carrier's calendar items into `VEVENT`s with a stable UID, so a date
-that moves updates the existing event. `GET /api/calendar/:token.ics` is the only route that reads without a
-cookie — the token is the key, which is why the account page says to treat it like a password. The Monday
-digest runs from a Cron Trigger (`0 13 * * 1`) over every account with carriers, through the same Resend sender
-as the contact form.
+that moves updates the existing event. `GET /api/calendar/:token.ics` reads without a cookie — the token is the
+key, which is why the account page says to treat it like a password. Two Cron Triggers run: `0 13 * * 1` for the
+Monday digest and `30 13 * * *` for the reminder pass, both through the same Resend sender as the contact form.
+`event.cron` decides which job runs, so the digest is not sent seven times a week.
+
+A carrier has one owner (`carrier_owners`). The first signed-in lookup claims it; a later account can still read
+the report but does not join its list, and the page says why. A team invite is the supported way to share it.
+The owner can publish a `share_token`, and `/b/<token>` renders the same report as a read-only HTML page for a
+broker. Files (`documents`) are stored as base64 in D1, capped at 1.4 MB, because a bucket is another service and
+a carrier's proof files are small. `visits` keeps the last score and gap keys per account, so the next report can
+say what moved; writes do not update it, so a save shows up as a change on the next load.
+
+Reminders use three bands (31–90, 8–30 and 0–7 days). A band covers a range rather than one exact day, so a
+missed cron run does not lose the notice. `reminders` records each item and band that was sent. Passwordless
+sign-in reuses `email_tokens` with kind `login` and a 15-minute life, and the link is only sent to an address
+that already has an account.
 
 ## Deployment
 
@@ -147,11 +159,13 @@ manifest. `spa: false`, and the Worker itself falls back to `index.html` for unk
 
 ## Known limits
 
-- Accounts have no password reset and no email verification yet; there is no transactional email for them.
-- A carrier can be linked to more than one account, so "ownership" is a list membership, not an exclusive claim.
+- Email only leaves the Worker when `RESEND_API_KEY` is set. Without it, reset, confirmation, invite and
+  reminder links are logged and never sent, and the pages say so.
+- A proof file is capped at 1.4 MB and 20 per carrier; a scanned ten-page policy will not fit.
+- The broker page shows the owner's view, including items the owner marked done. It is not a separate audit.
 - The failed-login counter lives in one isolate's memory, so it slows a brute-force attempt but does not stop it
   across isolates.
-- Reports are computed per request; there is no nightly job and no notification channel yet.
+- Reports are computed per request, so a reminder email reads each carrier's report once on the way out.
 - `authority_granted` comes from MOTUS when FMCSA has a record; for a carrier MOTUS has never seen it stays
   null, so new-entrant timing is unknown for that record.
 - The insurance filing, the minimum it must meet, the BOC-3 agent and the grant date are all published by

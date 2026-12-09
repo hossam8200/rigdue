@@ -40,6 +40,12 @@ The deployed hostname still carries the project's first working title, *truckfil
 - **Export** — the gap list as CSV or JSON, and a print sheet headed with the account.
 - **Printable checklists** — the driver qualification file and the new-entrant audit, on two sheets.
 - **Monday digest** — a weekly email of what is due in the next 30 days, sent by a Cron Trigger.
+- **Dated reminders** — an email as each deadline comes within 90, 30 and 7 days, once per deadline.
+- **One owner per carrier** — the first account that checks a carrier owns it and its dates. A second account can read the report; it changes dates only when the owner invites it.
+- **Files** — upload the insurance certificate, medical cards or MVRs to a carrier (up to 1.4 MB each) and keep the proof beside the date.
+- **Broker status page** — a read-only `/b/<token>` page with authority, insurance dates and open items, for a broker, insurer or shipper.
+- **Passwordless sign-in** — a one-use email link, valid 15 minutes, instead of a password.
+- **Search, sort and what changed** — find a carrier by name or USDOT, sort by the next deadline, and read what moved since your last visit.
 - **Severity-ranked gaps** — what is wrong, why it costs money, and what to do, each with its regulatory source.
 - **Twelve-month calendar** — every dated obligation for the next year, in the order it will hit.
 - **Your records** — the dates FMCSA never publishes (insurance expiry, UCR and IRP years, BOC-3, authority grant) plus CDL, medical card, MVR and Clearinghouse dates per driver. Entering them turns the gap list into a real expiry calendar and lifts the score cap.
@@ -78,6 +84,13 @@ shim, and falls back to an in-memory store when no D1 binding is present.
 | `POST` | `/api/auth/forgot` | create a password-reset link (emailed when `RESEND_API_KEY` is set) |
 | `POST` | `/api/auth/reset` | set a new password from a reset link |
 | `POST` | `/api/auth/verify` | confirm an address from a one-use link |
+| `POST` | `/api/auth/link` | email a one-use sign-in link (15 minutes); the answer is the same for an unknown address |
+| `POST` | `/api/auth/login-link` | exchange a sign-in link token for a session |
+| `GET` `POST` | `/api/account/share?dot=` | the read-only broker link for a carrier; `POST` makes or rotates it (owner only) |
+| `POST` | `/api/account/test-email` | send the account a test message, to prove mail delivery works |
+| `GET` `POST` | `/api/carrier/:dot/documents` | list or upload a proof file (base64 JSON, 1.4 MB cap, 20 per carrier) |
+| `GET` `DELETE` | `/api/documents/:id` | read or delete one stored file |
+| `GET` | `/b/:token` | the broker status page, no cookie (the token is the key) |
 | `GET` | `/api/dashboard` | each carrier on the account with score, grade, next deadline |
 | `GET` | `/api/calendar/:token.ics` | every deadline as a calendar file (no cookie; the token is the key) |
 | `GET` | `/api/export/:dot.csv` | the gap list as CSV (or `.json`) |
@@ -109,7 +122,7 @@ curl -s localhost:3002/api/fuel
 
 ## Deploy
 
-`deploy.json` is the Workers manifest: one ES-module entrypoint, all eight worker modules listed explicitly
+`deploy.json` is the Workers manifest: one ES-module entrypoint, all ten worker modules listed explicitly
 (so the relative imports resolve), and `public/` served as static assets.
 
 Bindings:
@@ -120,9 +133,9 @@ Bindings:
   public census feed; when this secret is set, the QCMobile API is tried first and the public feed is the fallback.
 - **`EDIT_CODE`** — the code that opens writes (records and drivers). Set as a Worker secret; the interface offers
   an edit-code field and remembers it in that browser. Unset means every write is refused, so set it before use.
-- **Cron Trigger** — `0 13 * * 1` in `wrangler.jsonc` runs the Monday digest for every account that has
-  carriers and has not turned it off. It emails through `RESEND_API_KEY`; without that key it logs one line
-  and sends nothing.
+- **Cron Trigger** — `0 13 * * 1` in `wrangler.jsonc` runs the Monday digest, and `30 13 * * *` runs the
+  daily reminder pass (90, 30 and 7 days). The digest only fires on the Monday trigger. Both email through
+  `RESEND_API_KEY`; without that key they log one line and send nothing.
 - **`EIA_API_KEY`** — optional secret. Without it the weekly diesel price is read from the EIA's public weekly
   page; with a free key from <https://www.eia.gov/opendata/register.php> the same series is read from the v2 API.
 - **`RESEND_API_KEY`** — optional secret. When set, `POST /api/contact` emails each submission to

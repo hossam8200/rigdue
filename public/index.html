@@ -65,6 +65,8 @@
             <div class="counts" id="counts"></div>
           </div>
 
+          <div class="card report-notice" id="report-notice" hidden></div>
+
           <nav class="tabs" role="tablist" aria-label="Report sections">
             <button class="tab" role="tab" data-tab="overview" aria-selected="true">Gaps</button>
             <button class="tab" role="tab" data-tab="calendar" aria-selected="false">12-month calendar</button>
@@ -135,7 +137,12 @@
               <p class="form-error" role="alert" hidden></p>
               <div class="records-actions">
                 <button class="btn primary" type="submit">Sign in</button>
+                <button class="btn ghost" type="button" id="login-link-btn">Email me a sign-in link</button>
               </div>
+              <p class="muted small">
+                No password needed: the link signs you in once and lasts 15 minutes. It needs email delivery, which is
+                on when this deployment has a mail key.
+              </p>
             </form>
 
             <form id="register-form" class="records-form auth-form">
@@ -205,6 +212,14 @@
               <h2>Your carriers</h2>
               <button class="btn primary" type="button" data-go="app">Check a carrier</button>
             </div>
+            <div class="dash-tools">
+              <input type="search" id="dash-search" placeholder="Search name or USDOT" aria-label="Search your carriers" maxlength="80" />
+              <select id="dash-sort" aria-label="Sort your carriers">
+                <option value="next">Next deadline</option>
+                <option value="score">Lowest score</option>
+                <option value="name">Name</option>
+              </select>
+            </div>
             <div class="dashboard" id="account-dashboard"></div>
             <ul class="account-carriers" id="account-carriers"></ul>
           </section>
@@ -246,16 +261,76 @@
           <section class="card account-panel account-block">
             <div>
               <h2>Email and data</h2>
-              <p class="muted small">The Monday email lists what is due in the next 30 days for each carrier.</p>
+              <p class="muted small">
+                The Monday email lists what is due in the next 30 days for each carrier. Reminders also go out 90, 30
+                and 7 days before each deadline, once per deadline.
+              </p>
               <label class="checkline">
                 <input type="checkbox" id="digest-toggle" />
-                <span>Send me the Monday email</span>
+                <span>Send me the Monday email and the dated reminders</span>
               </label>
+              <p class="muted small" id="mail-status"></p>
               <p class="muted small" id="digest-note"></p>
             </div>
             <div class="account-actions">
               <button class="btn ghost" type="button" id="digest-preview">Preview this week</button>
+              <button class="btn ghost" type="button" id="test-email">Send a test email</button>
               <a class="btn ghost" id="export-link" href="#" hidden>Export CSV</a>
+            </div>
+          </section>
+
+          <section class="card account-panel account-block">
+            <div>
+              <h2>Files for your carriers</h2>
+              <p class="muted small">
+                Keep the proof with the date: the insurance certificate, medical cards and MVRs. One file at a time, up
+                to 1.4 MB, and twenty files per carrier.
+              </p>
+              <form id="document-form" class="records-form">
+                <div class="form-grid">
+                  <label class="field">
+                    <span class="field-label">Carrier</span>
+                    <select name="dot" id="document-carrier" required></select>
+                  </label>
+                  <label class="field">
+                    <span class="field-label">What is it</span>
+                    <input type="text" name="name" maxlength="120" placeholder="Insurance certificate 2027" required />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">File (PDF or image)</span>
+                    <input type="file" name="file" accept="application/pdf,image/*" required />
+                  </label>
+                </div>
+                <div class="records-actions">
+                  <button class="btn primary" type="submit">Upload</button>
+                  <p class="form-error" id="document-error" hidden></p>
+                </div>
+              </form>
+            </div>
+            <div>
+              <p class="muted small" id="document-status" role="status"></p>
+              <ul class="account-carriers" id="document-list"></ul>
+              <p class="muted small">Files are private to you and the people you invite. Only the account that uploaded a file can delete it.</p>
+            </div>
+          </section>
+
+          <section class="card account-panel account-block">
+            <div>
+              <h2>Broker link</h2>
+              <p class="muted small">
+                A read-only page with your authority, insurance dates and open items. Send it to a broker, an insurer or
+                a shipper. It shows no email address, and a new link stops the old one.
+              </p>
+              <div class="dash-tools">
+                <select id="share-carrier" aria-label="Carrier for the broker link"></select>
+                <button class="btn ghost" type="button" id="share-create">Make a link</button>
+              </div>
+              <p class="calendar-url" id="share-url">—</p>
+            </div>
+            <div class="account-actions">
+              <a class="btn ghost" id="share-open" href="#" hidden target="_blank" rel="noopener">Open the page</a>
+              <button class="btn ghost" type="button" id="share-copy">Copy link</button>
+              <button class="btn ghost" type="button" id="share-rotate">New link</button>
             </div>
           </section>
 
@@ -360,7 +435,7 @@
             <li><b>Driver file tracker.</b> CDL, DOT medical card, annual MVR and Clearinghouse annual query per driver, with days remaining.</li>
             <li><b>Safety (CSA) review.</b> All seven BASICs against FMCSA's alert threshold, with the measured rate, the inspections and violations behind it, and the usual cause and fix for each one.</li>
             <li><b>Printable snapshot.</b> A one-page PDF-style summary a carrier can hand to a broker, an insurer or a new-entrant auditor.</li>
-            <li><b>Sign in and saved carriers.</b> An account keeps your carriers, entered dates and edits between visits. Email confirmation and password reset are included, and the FMCSA lookup stays open to anyone.</li>
+            <li><b>Sign in and saved carriers.</b> An account keeps your carriers, entered dates and edits between visits. A password or a one-use email link both work. The FMCSA lookup stays open to anyone.</li>
             <li><b>Dashboard.</b> Every carrier you keep in one place, with its score, its next deadline and how many items are already closed.</li>
             <li><b>Calendar feed.</b> Subscribe once to a private web address and each dated obligation lands in Google, Apple or Outlook calendar, with a reminder 14 days ahead.</li>
             <li><b>Done tracking.</b> Mark an item done and the score recalculates at once. Show it again if the situation changes.</li>
@@ -369,6 +444,11 @@
             <li><b>Export.</b> The full report as CSV or JSON, marked "prepared for" a name, for a broker, insurer or accountant.</li>
             <li><b>Printable checklists.</b> The driver qualification file and the new-entrant audit file as sheets you can print and tick off.</li>
             <li><b>Change log.</b> Every date you enter or change is recorded, with who did it and when.</li>
+            <li><b>Dated reminders.</b> An email as each deadline comes within 90, 30 and 7 days, once for each deadline.</li>
+            <li><b>One owner per carrier.</b> The first account that checks a carrier owns it, and its dates. A second account can read the report; it changes dates only when the owner invites it.</li>
+            <li><b>Files with the dates.</b> Upload the insurance certificate, medical cards and MVRs to the carrier, up to 1.4 MB each, and keep the proof beside the deadline.</li>
+            <li><b>Broker status page.</b> A read-only web page with authority, insurance dates and open items that you can send to a broker, an insurer or a shipper.</li>
+            <li><b>Search, sort and what changed.</b> Find a carrier by name or USDOT, sort by the next deadline, and see what moved since your last visit.</li>
             <li><b>Twenty-three cited checks.</b> Each item names its regulation, so nothing here is an unexplained opinion.</li>
             <li><b>Real CSA data.</b> The measured rate per BASIC, FMCSA's own alert flag, the inspections and violations behind it in plain English, and the defects written up again and again.</li>
             <li><b>Trucks and recalls.</b> The VINs from the carrier's roadside inspections, decoded, with every open NHTSA safety recall on those make, model and year trucks.</li>
@@ -387,7 +467,12 @@
             <article class="roadmap-item">
               <span class="phase">Now</span>
               <h3>Accounts, seats and the shared carrier list</h3>
-              <p>Sign in to keep carriers and dates, invite the people who help you, mark items done, subscribe to the calendar and receive the Monday digest.</p>
+              <p>Sign in to keep carriers and dates, invite the people who help you, mark items done, subscribe to the calendar and receive the Monday digest. One account owns each carrier, and a one-use email link signs you in without a password.</p>
+            </article>
+            <article class="roadmap-item">
+              <span class="phase">Now</span>
+              <h3>Dated reminders, files and a broker page</h3>
+              <p>Email at 90, 30 and 7 days before a deadline; upload the certificate or medical card to the carrier; and send a broker a read-only status page.</p>
             </article>
             <article class="roadmap-item">
               <span class="phase">Now</span>
@@ -396,8 +481,8 @@
             </article>
             <article class="roadmap-item">
               <span class="phase">Next</span>
-              <h3>Dated reminders by email and SMS</h3>
-              <p>The Monday digest is live. Next: an alert at 90, 30 and 7 days before each obligation, and the same by text message — the part that actually prevents a lapse.</p>
+              <h3>Reminders by text message</h3>
+              <p>Email reminders are live. Next: the same alert by text message, for the carriers that keep the phone closer than the inbox.</p>
             </article>
             <article class="roadmap-item">
               <span class="phase">Later</span>

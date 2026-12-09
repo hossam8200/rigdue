@@ -1,6 +1,6 @@
 const $ = (sel) => document.querySelector(sel);
 
-const state = { report: null, carriers: [], fuel: undefined };
+const state = { report: null, carriers: [], dashboard: [], fuel: undefined };
 // The session is an HttpOnly cookie, so the page only ever learns who is signed in.
 const authState = { user: null };
 // The safety tables are read after the report is on screen, so this tracks the one lookup in
@@ -173,8 +173,39 @@ function renderReport(report, { scroll = true } = {}) {
   paintEquipment();
   renderCost(report);
 
+  paintReportNotice(report);
+
   $('#report').hidden = false;
   if (scroll) $('#report').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// Two things a returning account should see before the gap list: what moved since the last
+// look, and whether this account may change anything at all.
+function paintReportNotice(report) {
+  const el = $('#report-notice');
+  if (!el) return;
+  const bits = [];
+  if (report.locked) {
+    bits.push(`<p class="notice-line"><b>Read-only record.</b> ${esc(report.lockedNote || '')}</p>`);
+  }
+  const since = report.sinceLastVisit;
+  if (since) {
+    const delta = Number(since.scoreDelta) || 0;
+    const parts = [
+      delta === 0
+        ? 'Score unchanged since ' + fmtDate(String(since.at || '').slice(0, 10)) + '.'
+        : `Score ${delta > 0 ? 'up' : 'down'} ${Math.abs(delta)} point${Math.abs(delta) === 1 ? '' : 's'} since ${fmtDate(
+            String(since.at || '').slice(0, 10),
+          )}.`,
+    ];
+    if (since.added && since.added.length) parts.push('New: ' + since.added.map((a) => a.title).join('; ') + '.');
+    if (since.closed && since.closed.length) {
+      parts.push(`${since.closed.length} item${since.closed.length === 1 ? '' : 's'} no longer listed.`);
+    }
+    bits.push(`<p class="notice-line"><b>Since your last visit.</b> ${esc(parts.join(' '))}</p>`);
+  }
+  el.innerHTML = bits.join('');
+  el.hidden = !bits.length;
 }
 
 function renderGaps(report) {
@@ -1123,10 +1154,28 @@ function roleLabel(role) {
 }
 
 function paintDashboard(rows) {
+  state.dashboard = rows || [];
+  paintCarrierSelects();
+  drawDashboard();
+}
+
+function drawDashboard() {
   const el = $('#account-dashboard');
   if (!el) return;
+  const query = (($('#dash-search') && $('#dash-search').value) || '').trim().toLowerCase();
+  const sort = ($('#dash-sort') && $('#dash-sort').value) || 'next';
+  let rows = state.dashboard.filter(
+    (r) => !query || String(r.legalName || '').toLowerCase().includes(query) || String(r.dot).includes(query),
+  );
+  const byNext = (r) => (r.next && Number.isFinite(r.next.daysLeft) ? r.next.daysLeft : Infinity);
+  if (sort === 'score') rows = rows.slice().sort((a, b) => a.score - b.score);
+  else if (sort === 'name') rows = rows.slice().sort((a, b) => String(a.legalName).localeCompare(String(b.legalName)));
+  else rows = rows.slice().sort((a, b) => byNext(a) - byNext(b));
+
   if (!rows.length) {
-    el.innerHTML = '<div class="empty">No carriers yet. Check a USDOT number and it appears here.</div>';
+    el.innerHTML = state.dashboard.length
+      ? '<div class="empty">No carrier matches that search.</div>'
+      : '<div class="empty">No carriers yet. Check a USDOT number and it appears here.</div>';
     return;
   }
   el.innerHTML = rows
@@ -1183,6 +1232,22 @@ function paintTeam(data) {
       await loadAccount();
     });
   });
+}
+
+// The carrier pickers in the files and broker panels follow the same list as the dashboard.
+function paintCarrierSelects() {
+  const rows = state.dashboard || [];
+  for (const id of ['#document-carrier', '#share-carrier']) {
+    const select = $(id);
+    if (!select) continue;
+    const keep = select.value;
+    select.innerHTML = rows.length
+      ? rows
+          .map((r) => `<option value="${esc(r.dot)}">${esc(r.legalName)} · ${esc(r.dot)}</option>`)
+          .join('')
+      : '<option value="">No carriers yet</option>';
+    if (keep && rows.some((r) => String(r.dot) === keep)) select.value = keep;
+  }
 }
 
 function paintChanges(changes) {
@@ -1246,14 +1311,118 @@ async function loadAccount() {
         ? 'Email confirmed.'
         : 'Email not confirmed. <button class="text-link" type="button" id="verify-send">Send a confirmation link</button>';
     }
+
+    const mail = $('#mail-status');
+    if (mail) {
+      mail.textContent = authState.user.mail
+        ? 'Email delivery is on for this deployment.'
+        : 'Email delivery is not configured on this deployment yet, so no message leaves the site.';
+    }
+
+    await Promise.all([loadDocuments(), loadShare()]);
   } catch {
     /* the panel keeps what it had */
   }
 }
 
+function fileSize(bytes) {
+  if (!Number.isFinite(Number(bytes))) return '';
+  const n = Number(bytes);
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
+  return (n / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+async function loadDocuments() {
+  const select = $('#document-carrier');
+  const list = $('#document-list');
+  if (!select || !list) return;
+  const dot = select.value;
+  if (!dot) {
+    list.innerHTML = '<li class="muted small">No carriers yet.</li>';
+    return;
+  }
+  try {
+    const res = await fetch('/api/carrier/' + encodeURIComponent(dot) + '/documents');
+    const body = await res.json();
+    const docs = body.documents || [];
+    list.innerHTML = docs.length
+      ? docs
+          .map(
+            (d) => `<li><a class="text-link" href="/api/documents/${encodeURIComponent(d.id)}" target="_blank" rel="noopener">${esc(
+              d.name,
+            )}</a> <span class="muted small">${esc(fileSize(d.size))} · ${esc(String(d.createdAt || '').slice(0, 10))}</span>
+            <button class="text-link" type="button" data-doc-delete="${esc(d.id)}">Delete</button></li>`,
+          )
+          .join('')
+      : '<li class="muted small">No files for this carrier yet.</li>';
+    list.querySelectorAll('[data-doc-delete]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        await fetch('/api/documents/' + encodeURIComponent(button.dataset.docDelete), { method: 'DELETE' });
+        await loadDocuments();
+      });
+    });
+  } catch {
+    list.innerHTML = '<li class="muted small">Could not read the files just now.</li>';
+  }
+}
+
+function shareUrlEl() {
+  return $('#share-url');
+}
+
+async function loadShare() {
+  const select = $('#share-carrier');
+  const urlEl = shareUrlEl();
+  if (!select || !urlEl) return;
+  const dot = select.value;
+  const open = $('#share-open');
+  if (!dot) {
+    urlEl.textContent = 'No carriers yet.';
+    if (open) open.hidden = true;
+    return;
+  }
+  try {
+    const res = await fetch('/api/account/share?dot=' + encodeURIComponent(dot));
+    const body = await res.json();
+    const url = res.ok ? body.url || '' : '';
+    urlEl.textContent = url || 'No link yet. Make one to publish this carrier.';
+    if (open) {
+      open.hidden = !url;
+      if (url) open.href = url;
+    }
+  } catch {
+    urlEl.textContent = 'Could not read the link just now.';
+  }
+}
+
+async function makeShareUrl(rotate) {
+  const select = $('#share-carrier');
+  if (!select || !select.value) return;
+  const res = await fetch('/api/account/share', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ dot: select.value, rotate: Boolean(rotate) }),
+  });
+  const body = await res.json();
+  if (!res.ok) {
+    notice(body.error || 'Could not make the link.');
+    return;
+  }
+  const urlEl = shareUrlEl();
+  if (urlEl) urlEl.textContent = body.url || '';
+  const open = $('#share-open');
+  if (open && body.url) {
+    open.href = body.url;
+    open.hidden = false;
+  }
+  notice(rotate ? 'New link made. The old one stops working.' : 'Broker link ready.');
+}
+
 // The links in the hash: a password reset, an email confirmation, a team invitation.
 function authHash() {
-  const match = window.location.hash.match(/^#(reset|verify|invite)=(.+)$/);
+  const match = window.location.hash.match(/^#(reset|verify|invite|login)=(.+)$/);
   if (!match) return null;
   return { kind: match[1], token: decodeURIComponent(match[2]) };
 }
@@ -1268,6 +1437,23 @@ async function handleAuthHash() {
     form.dataset.token = info.token;
     const signedOut = $('#account-signed-out');
     if (signedOut) signedOut.hidden = true;
+    return;
+  }
+
+  if (info.kind === 'login') {
+    const res = await fetch('/api/auth/login-link', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: info.token }),
+    });
+    const body = await res.json();
+    history.replaceState(null, '', '#account');
+    if (!body.ok && !body.user) {
+      notice(body.error || 'That sign-in link did not work.');
+      return;
+    }
+    await loadAuth();
+    notice('Signed in. Your carriers are below.');
     return;
   }
 
@@ -1518,6 +1704,130 @@ function wireAuth() {
     });
   }
 
+  const loginLink = $('#login-link-btn');
+  if (loginLink) {
+    loginLink.addEventListener('click', async () => {
+      const field = $('#login-form [name="email"]');
+      const email = (field && field.value || '').trim();
+      if (!email) {
+        notice('Type your email address in the sign-in form first.');
+        return;
+      }
+      loginLink.disabled = true;
+      try {
+        const res = await fetch('/api/auth/link', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email }),
+        });
+        const body = await res.json();
+        notice(
+          body.emailed
+            ? 'If that address has an account, a sign-in link is on its way. It works once and lasts 15 minutes.'
+            : 'If that address has an account, a sign-in link was created. Email delivery is not configured on this deployment yet.',
+        );
+      } catch {
+        notice('Could not reach the server. Try again.');
+      } finally {
+        loginLink.disabled = false;
+      }
+    });
+  }
+
+  const search = $('#dash-search');
+  if (search) search.addEventListener('input', drawDashboard);
+  const sort = $('#dash-sort');
+  if (sort) sort.addEventListener('change', drawDashboard);
+
+  const docSelect = $('#document-carrier');
+  if (docSelect) docSelect.addEventListener('change', loadDocuments);
+  const shareSelect = $('#share-carrier');
+  if (shareSelect) shareSelect.addEventListener('change', loadShare);
+
+  const docForm = $('#document-form');
+  if (docForm) {
+    docForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const errorEl = $('#document-error');
+      const status = $('#document-status');
+      errorEl.hidden = true;
+      status.textContent = '';
+      const data = new FormData(docForm);
+      const file = data.get('file');
+      const dot = String(data.get('dot') || '');
+      const name = String(data.get('name') || '').trim();
+      if (!file || !file.size || !dot) {
+        errorEl.textContent = 'Choose a carrier and a file.';
+        errorEl.hidden = false;
+        return;
+      }
+      try {
+        const encoded = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('Could not read that file.'));
+          reader.readAsDataURL(file);
+        });
+        const res = await fetch('/api/carrier/' + encodeURIComponent(dot) + '/documents', {
+          method: 'POST',
+          headers: writeHeaders({ 'content-type': 'application/json' }),
+          body: JSON.stringify({ name: name || file.name, mime: file.type, data: encoded }),
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error || 'Could not upload the file.');
+        docForm.reset();
+        if (docSelect) docSelect.value = dot;
+        status.textContent = 'Uploaded. It is listed below.';
+        await loadDocuments();
+      } catch (err) {
+        errorEl.textContent = err.message;
+        errorEl.hidden = false;
+      }
+    });
+  }
+
+  const shareCreate = $('#share-create');
+  if (shareCreate) shareCreate.addEventListener('click', () => makeShareUrl(false));
+  const shareRotate = $('#share-rotate');
+  if (shareRotate) shareRotate.addEventListener('click', () => makeShareUrl(true));
+  const shareCopy = $('#share-copy');
+  if (shareCopy) {
+    shareCopy.addEventListener('click', async () => {
+      const urlEl = shareUrlEl();
+      const url = (urlEl && urlEl.textContent) || '';
+      if (!url || !url.startsWith('http')) {
+        notice('Make the link first.');
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(url);
+        notice('Broker link copied.');
+      } catch {
+        window.prompt('Copy this link:', url);
+      }
+    });
+  }
+
+  const testEmail = $('#test-email');
+  if (testEmail) {
+    testEmail.addEventListener('click', async () => {
+      testEmail.disabled = true;
+      try {
+        const res = await fetch('/api/account/test-email', { method: 'POST' });
+        const body = await res.json();
+        notice(
+          body.sent
+            ? 'Test email sent. Check your inbox, and the spam folder.'
+            : 'No email was sent: the deployment has no mail key set yet.',
+        );
+      } catch {
+        notice('Could not reach the server.');
+      } finally {
+        testEmail.disabled = false;
+      }
+    });
+  }
+
   const toggle = $('#digest-toggle');
   if (toggle) {
     toggle.addEventListener('change', async () => {
@@ -1636,7 +1946,7 @@ function currentView() {
   if (hash === '#about') return 'about';
   if (hash === '#about-us') return 'aboutus';
   if (hash === '#checklists') return 'checklists';
-  if (hash === '#account' || /^#(reset|verify|invite)=/.test(hash)) return 'account';
+  if (hash === '#account' || /^#(reset|verify|invite|login)=/.test(hash)) return 'account';
   return 'app';
 }
 
@@ -1663,12 +1973,27 @@ function wireNav() {
       applyRoute();
     });
   });
-  window.addEventListener('hashchange', applyRoute);
+  window.addEventListener('hashchange', () => {
+    applyRoute();
+    openDeepLink();
+  });
   applyRoute();
+}
+
+// Links in the digest, the reminders and the calendar use /#check?dot=264184. Without this the
+// link would open the app and stop at an empty lookup box.
+function openDeepLink() {
+  const match = window.location.hash.match(/^#check\?dot=(\d+)$/);
+  if (!match) return;
+  if (state.report && String(state.report.dot) === match[1]) return;
+  $('#dot').value = match[1];
+  loadReport(match[1]);
 }
 
 wireTabs();
 wireNav();
 wireContactForm();
 wireAuth();
-loadAuth().then(handleAuthHash);
+loadAuth()
+  .then(handleAuthHash)
+  .then(openDeepLink);

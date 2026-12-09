@@ -1,6 +1,6 @@
 import { getStore } from './store.js';
 import { applyDone, buildReport } from './rules.js';
-import { buildCalendar, buildDigest } from './calendar.js';
+import { buildBrokerPage, buildCalendar, buildDigest, buildReminder } from './calendar.js';
 import { fetchCarrierFromFmcsa } from './fmcsa.js';
 import { fetchDieselPrice } from './fuel.js';
 import { buildEquipment, lookupVin, VIN_RE } from './equipment.js';
@@ -195,10 +195,43 @@ async function loadCarrier(store, dot, env) {
 }
 
 // A report shaped for one account: the gaps that account has already ticked off are removed and
-// the score is recomputed from what is left.
-async function reportFor(store, record, user) {
+// the score is recomputed from what is left. With `track`, the report also says what moved since
+// the same account last looked, and that snapshot is replaced. Cron jobs pass track=false, or a
+// reminder email would reset the "since last visit" baseline every morning.
+async function reportFor(store, record, user, track = true) {
   const done = user ? await store.listDone(user.id, record.carrier.dot) : [];
-  return shapeReport(record, done);
+  const report = shapeReport(record, done);
+  if (user && track && store.getVisit) {
+    try {
+      const visit = await store.getVisit(user.id, record.carrier.dot);
+      if (visit) report.sinceLastVisit = diffVisit(visit, report);
+      await store.saveVisit(user.id, record.carrier.dot, {
+        score: report.score,
+        gaps: report.gaps.map((gap) => gap.key),
+      });
+    } catch (error) {
+      console.error('Could not read the last visit:', error && error.message);
+    }
+  }
+  return report;
+}
+
+// The difference between the snapshot from the last visit and the report on screen now.
+function diffVisit(visit, report) {
+  let before = [];
+  try {
+    before = JSON.parse(visit.gaps || '[]');
+  } catch {
+    before = [];
+  }
+  const previous = new Set(Array.isArray(before) ? before : []);
+  const current = new Set(report.gaps.map((gap) => gap.key));
+  return {
+    at: visit.seenAt,
+    scoreDelta: report.score - (visit.score ?? report.score),
+    added: report.gaps.filter((gap) => !previous.has(gap.key)).map((gap) => ({ key: gap.key, title: gap.title })).slice(0, 10),
+    closed: [...previous].filter((key) => !current.has(key)).slice(0, 10),
+  };
 }
 
 async function dashboardFor(store, user) {
@@ -353,7 +386,8 @@ async function handleProfile(request, env, dot) {
     await store.saveChange({ userId: actor ? actor.id : null, dot, field, oldValue, newValue: value });
   }
 
-  return json(await reportFor(store, await store.getCarrier(dot), actor));
+  // A save is not a "visit": the change it made should show up on the next page load.
+  return json(await reportFor(store, await store.getCarrier(dot), actor, false));
 }
 
 const DRIVER_DATE_INPUTS = [
@@ -561,6 +595,7 @@ async function handleAuth(request, env, path) {
       },
       carriers: await store.listUserCarriers(user.id),
       calendar: token ? `${new URL(request.url).origin}/api/calendar/${token}.ics` : null,
+      mail: Boolean(env.RESEND_API_KEY),
     });
   }
 
@@ -574,6 +609,52 @@ async function handleAuth(request, env, path) {
     const found = EMAIL_RE.test(email) ? await store.getUserByEmail(email) : null;
     if (found) await sendLink(env, store, found, 'reset', new URL(request.url).origin);
     return json({ ok: true, emailed: Boolean(env.RESEND_API_KEY) });
+  }
+
+  // Sign in without a password: a one-use link to the address on the account. It is only sent
+  // to an address that already has an account, and the answer is the same either way.
+  if (path === '/api/auth/link') {
+    if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+    const body = await readJson(request);
+    const email = String((body && body.email) || '').trim().toLowerCase().slice(0, 120);
+    const key = throttleKey(request, 'link|' + email);
+    if (attemptBlocked(key)) return json({ ok: true, emailed: Boolean(env.RESEND_API_KEY) });
+    noteAttempt(key);
+    const found = EMAIL_RE.test(email) ? await store.getUserByEmail(email) : null;
+    if (found) {
+      const token = newSessionToken();
+      await store.createEmailToken(
+        await tokenHash(token),
+        found.id,
+        'login',
+        new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+      );
+      const link = `${new URL(request.url).origin}/#login=${token}`;
+      const sent = await sendEmail(env, {
+        to: found.email,
+        subject: 'Your Rigdue sign-in link',
+        text: `Open this link to sign in to Rigdue:\n\n${link}\n\nIt works once and expires in 15 minutes. If you did not ask for it, ignore this email.`,
+      });
+      if (!sent) console.log(`Rigdue sign-in link for ${found.email}: ${link}`);
+    }
+    return json({ ok: true, emailed: Boolean(env.RESEND_API_KEY) });
+  }
+
+  if (path === '/api/auth/login-link') {
+    if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+    const body = await readJson(request);
+    const token = String((body && body.token) || '').trim();
+    const userId = token ? await store.consumeEmailToken(await tokenHash(token), 'login') : null;
+    if (!userId) return json({ error: 'That link is used up or expired. Ask for a new one.' }, 400);
+    const user = await store.getUserById(userId);
+    if (!user) return json({ error: 'That account is gone.' }, 400);
+    const session = newSessionToken();
+    await store.createSession(
+      await tokenHash(session),
+      user.id,
+      new Date(Date.now() + SESSION_DAYS * 86400000).toISOString(),
+    );
+    return jsonWithCookie({ user: { email: user.email, createdAt: user.createdAt } }, sessionCookie(session, { secure: isSecure(request) }));
   }
 
   if (path === '/api/auth/verify' || path === '/api/auth/verify/send' || path === '/api/auth/reset') {
@@ -678,6 +759,7 @@ async function handleApi(request, env, url) {
       sms: true,
       equipment: 'nhtsa',
       fuel: 'eia',
+      email: Boolean(env.RESEND_API_KEY),
     });
   }
 
@@ -692,7 +774,7 @@ async function handleApi(request, env, url) {
   if (path.startsWith('/api/auth/')) return handleAuth(request, env, path);
 
   // Everything a signed-in account owns or reads: dashboard, calendar, exports, ticks, team.
-  if (path === '/api/dashboard' || path === '/api/team' || path === '/api/team/invite' || path === '/api/team/accept' || path === '/api/team/remove' || path === '/api/account/calendar' || path === '/api/account/digest' || path === '/api/account/changes' || path === '/api/digest/preview') {
+  if (path === '/api/dashboard' || path === '/api/team' || path === '/api/team/invite' || path === '/api/team/accept' || path === '/api/team/remove' || path === '/api/account/calendar' || path === '/api/account/digest' || path === '/api/account/changes' || path === '/api/account/share' || path === '/api/account/test-email' || path === '/api/digest/preview') {
     const store = await getStore(env);
     const user = await currentUser(request, store);
     if (!user) return json({ error: 'Sign in first.' }, 401);
@@ -715,6 +797,34 @@ async function handleApi(request, env, url) {
       const body = await readJson(request);
       await store.setDigest(user.id, Boolean(body && body.on));
       return json({ ok: true });
+    }
+
+    if (path === '/api/account/test-email') {
+      if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+      const sent = await sendEmail(env, {
+        to: user.email,
+        subject: 'Rigdue test email',
+        text: 'This is a test from your Rigdue account. If you can read this, reminders and reset links also reach you.',
+      });
+      return json({ ok: true, sent, configured: Boolean(env.RESEND_API_KEY) });
+    }
+
+    // A read-only page for a broker or insurer, published per carrier by its owner.
+    if (path === '/api/account/share') {
+      if (request.method !== 'GET' && request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+      const body = request.method === 'POST' ? await readJson(request) : null;
+      const dot = digitsOnly((body && body.dot) || url.searchParams.get('dot'));
+      if (!dot) return json({ error: 'Say which carrier.' }, 400);
+      const owner = await store.getCarrierOwner(dot);
+      if (!owner || owner.userId !== user.id) {
+        return json({ error: 'Only the account that owns this carrier can publish a link for it.' }, 403);
+      }
+      let token = owner.token;
+      if (request.method === 'POST' && (body.rotate || !token)) {
+        token = newSessionToken();
+        await store.setShareToken(dot, user.id, token);
+      }
+      return json({ url: token ? `${origin}/b/${token}` : null });
     }
 
     if (path === '/api/digest/preview') {
@@ -839,7 +949,74 @@ async function handleApi(request, env, url) {
     if (!record) return json({ error: 'No record found for USDOT ' + dot }, 404);
     if (request.method === 'PUT') await store.setDone(user.id, dot, doneMatch[2]);
     else await store.clearDone(user.id, dot, doneMatch[2]);
-    return json(await reportFor(store, record, user));
+    return json(await reportFor(store, record, user, false));
+  }
+
+  // Proof files for one carrier: the insurance certificate, medical cards, MVRs. The bytes live
+  // in the database, so no bucket is needed, and each file is capped well under the row limit.
+  const documentsMatch = path.match(/^\/api\/carrier\/([^/]+)\/documents$/);
+  if (documentsMatch) {
+    const dot = digitsOnly(decodeURIComponent(documentsMatch[1]));
+    if (!dot) return json({ error: 'Enter a USDOT number (digits only).' }, 400);
+    const store = await getStore(env);
+    const user = await currentUser(request, store);
+    if (!user) return json({ error: 'Sign in to keep files.' }, 401);
+    const link = await store.getCarrierLink(user.id, dot);
+    if (!link) return json({ error: 'Check this carrier while signed in first.' }, 403);
+
+    if (request.method === 'GET') return json({ documents: await store.listDocuments(user.id, dot) });
+    if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+
+    const problem = await writeProblem(request, env, dot, store);
+    if (problem) return denyWrite(problem);
+
+    const body = await readJson(request);
+    if (!body) return json({ error: 'Send a JSON body with name and data.' }, 400);
+    const name = textValue(body.name, 120);
+    if (!name) return json({ error: 'Give the file a name.' }, 400);
+    const data = String(body.data || '').replace(/^data:[^,]*,/, '');
+    if (!data) return json({ error: 'Choose a file.' }, 400);
+    const size = Math.floor((data.length * 3) / 4);
+    if (size > 1400000) return json({ error: 'That file is over 1.4 MB. Compress it, or keep only the first pages.' }, 413);
+    const existing = await store.listDocuments(user.id, dot);
+    if (existing.length >= 20) return json({ error: 'Twenty files per carrier is the limit. Delete one first.' }, 409);
+    const doc = await store.addDocument({ userId: user.id, dot, name, mime: textValue(body.mime, 80), size, data });
+    await store.saveChange({ userId: user.id, dot, field: 'document_added', oldValue: null, newValue: name });
+    return json({ ok: true, document: doc }, 201);
+  }
+
+  // One stored file. Only the account that uploaded it, or a member the owner shared the carrier
+  // with, can read the bytes.
+  const documentMatch = path.match(/^\/api\/documents\/(\d+)$/);
+  if (documentMatch) {
+    const store = await getStore(env);
+    const user = await currentUser(request, store);
+    if (!user) return json({ error: 'Sign in to read a file.' }, 401);
+    const doc = await store.getDocument(documentMatch[1]);
+    if (!doc) return json({ error: 'No such file.' }, 404);
+    if (doc.userId !== user.id && !(await store.getCarrierLink(user.id, doc.dot))) {
+      return json({ error: 'That file belongs to another account.' }, 403);
+    }
+    if (request.method === 'GET') {
+      const binary = Uint8Array.from(atob(doc.data || ''), (c) => c.charCodeAt(0));
+      const safeName = String(doc.name || 'file').replace(/[^A-Za-z0-9._ -]/g, '_');
+      return new Response(binary, {
+        headers: {
+          'content-type': doc.mime || 'application/octet-stream',
+          'content-disposition': `inline; filename="${safeName}"`,
+          'cache-control': 'no-store',
+        },
+      });
+    }
+    if (request.method === 'DELETE') {
+      if (doc.userId !== user.id) return json({ error: 'Only the account that uploaded a file can delete it.' }, 403);
+      const problem = await writeProblem(request, env, doc.dot, store);
+      if (problem) return denyWrite(problem);
+      await store.deleteDocument(user.id, doc.id);
+      await store.saveChange({ userId: user.id, dot: doc.dot, field: 'document_removed', oldValue: doc.name, newValue: null });
+      return json({ ok: true });
+    }
+    return json({ error: 'Method not allowed' }, 405);
   }
 
   if (path === '/api/carriers' && request.method === 'GET') {
@@ -888,10 +1065,27 @@ async function handleApi(request, env, url) {
       );
     }
 
-    // A signed-in lookup joins that account's list, which is also what lets it save dates.
+    // A signed-in lookup joins that account's list, which is also what lets it save dates. The
+    // first account to look a carrier up owns it; a second account can read the report but does
+    // not join the list, so two carriers cannot edit the same dates by accident.
     const user = await currentUser(request, store);
-    if (user) await store.addUserCarrier(user.id, dot);
-    return json(await reportFor(store, record, user));
+    const report = await reportFor(store, record, user);
+    if (user) {
+      let claim = null;
+      try {
+        claim = await store.claimCarrier(dot, user.id);
+      } catch (error) {
+        console.error('Could not claim carrier', dot, error && error.message);
+      }
+      const link = claim && !claim.claimed ? await store.getCarrierLink(user.id, dot) : null;
+      if (!claim || claim.claimed || link) await store.addUserCarrier(user.id, dot);
+      else {
+        report.locked = true;
+        report.lockedNote =
+          'Another Rigdue account owns this carrier, so you can read the report but not change its dates. Ask the owner to invite you to it.';
+      }
+    }
+    return json(report);
   }
 
   // The safety tab fills in behind the report: four SMS tables take about seven seconds on
@@ -933,6 +1127,59 @@ async function handleApi(request, env, url) {
   return json({ error: 'Not found' }, 404);
 }
 
+// Dated reminders, run once a day. Each deadline is announced once as it enters the 90-, 30- and
+// 7-day band, and the `reminders` table stops a second email for the same item and band.
+const REMINDER_BANDS = [
+  { min: 31, max: 90 },
+  { min: 8, max: 30 },
+  { min: 0, max: 7 },
+];
+
+async function runReminders(env) {
+  if (!env.RESEND_API_KEY) {
+    console.log('Reminders skipped: RESEND_API_KEY is not set on this deployment.');
+    return;
+  }
+  const store = await getStore(env);
+  const users = await store.listDigestUsers();
+  const origin = env.PUBLIC_ORIGIN || 'https://rigdue.hossam-8200.workers.dev';
+
+  for (const user of users.slice(0, 100)) {
+    const entries = [];
+    for (const dot of user.dots.slice(0, 20)) {
+      const record = await store.getCarrier(dot);
+      if (record) {
+        entries.push({ legalName: record.carrier.legal_name, report: await reportFor(store, record, user, false) });
+      }
+    }
+    if (!entries.length) continue;
+
+    for (const band of REMINDER_BANDS) {
+      const fresh = [];
+      for (const entry of entries) {
+        const due = [];
+        for (const item of entry.report.calendar || []) {
+          if (item.daysLeft === null || item.daysLeft < band.min || item.daysLeft > band.max) continue;
+          if (await store.reminderSent(user.id, entry.report.dot, item.key, band.max)) continue;
+          due.push(item);
+        }
+        if (due.length) fresh.push({ legalName: entry.legalName, report: { ...entry.report, calendar: due } });
+      }
+      if (!fresh.length) continue;
+
+      const mail = buildReminder(fresh, band, origin);
+      if (!mail) continue;
+      const sent = await sendEmail(env, { to: user.email, ...mail });
+      if (!sent) continue;
+      for (const entry of fresh) {
+        for (const item of entry.report.calendar) {
+          await store.markReminder(user.id, entry.report.dot, item.key, band.max);
+        }
+      }
+    }
+  }
+}
+
 // The Monday digest. A Cron Trigger calls this, so a carrier hears about a deadline without
 // opening the site. Without RESEND_API_KEY it logs one line and stops.
 async function runDigest(env) {
@@ -955,12 +1202,41 @@ async function runDigest(env) {
 }
 
 export default {
+  // Two triggers: the daily reminder pass, and the Monday digest. `event.cron` says which one
+  // fired, so the digest is not sent seven times a week.
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(runDigest(env).catch((error) => console.error('Digest failed:', error && error.message)));
+    const jobs = [runReminders(env)];
+    if (!event || !event.cron || event.cron === '0 13 * * 1') jobs.push(runDigest(env));
+    ctx.waitUntil(
+      Promise.all(jobs).catch((error) => console.error('Scheduled job failed:', error && error.message)),
+    );
   },
 
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    // The broker page: a link the carrier publishes. It reads without a cookie, and the token is
+    // the only key, so the owner can revoke it by making a new one.
+    const shareMatch = url.pathname.match(/^\/b\/([A-Za-z0-9_-]+)$/);
+    if (shareMatch && request.method === 'GET') {
+      const store = await getStore(env);
+      const found = await store.getCarrierByShareToken(shareMatch[1]);
+      const record = found ? await store.getCarrier(found.dot) : null;
+      if (!record) {
+        return new Response('This link is not valid.', {
+          status: 404,
+          headers: { 'content-type': 'text/plain; charset=utf-8' },
+        });
+      }
+      const report = await reportFor(store, record, { id: found.userId }, false);
+      return new Response(buildBrokerPage(report, { origin: url.origin }), {
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store',
+          'x-robots-tag': 'noindex',
+        },
+      });
+    }
 
     if (url.pathname.startsWith('/api/')) {
       try {
