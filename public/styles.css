@@ -1601,3 +1601,103 @@ button.text-link {
   cursor: pointer;
 }
 button.text-link:hover { color: var(--navy); }
+
+/* =======================================================================
+   Blue theme: one look for every page, matching the insurance landing.
+   The variables change the palette; the rules below change the shapes and
+   spacing that the landing page uses (pill buttons, soft cards, sky wash).
+   ======================================================================= */
+
+:root {
+  --ink: #0e2233;
+  --ink-soft: #2c4256;
+  --muted: #5b7186;
+  --paper: #f6fbff;
+  --card: #ffffff;
+  --line: #dbe7f2;
+  --line-strong: #c3d7ea;
+  --navy: #134a99;
+  --navy-soft: #1c63c8;
+  --radius: 16px;
+}
+
+body {
+  background:
+    radial-gradient(1000px 480px at 82% -10%, #d9ecff 0%, rgba(217, 236, 255, 0) 62%),
+    linear-gradient(180deg, #f4faff 0%, #ffffff 52%, #f7fbff 100%);
+  background-attachment: fixed;
+}
+
+h1, h2, h3 { letter-spacing: -0.03em; }
+
+.topbar {
+  background: rgba(255, 255, 255, 0.86);
+  border-bottom-color: #e6eff8;
+}
+
+.tagline { border-left-color: #e2edf7; }
+
+.navlink { border-radius: 999px; padding: 8px 14px; }
+.navlink:hover { background: #eaf4ff; color: var(--navy); }
+.navlink[aria-current='page'] { background: #e2efff; color: var(--navy); }
+
+.sample-badge.is-live { color: #10704f; background: #e5f5ee; border-color: #c6e6d6; }
+
+main { max-width: 1120px; padding: 24px 24px 72px; }
+
+input { border-radius: 10px; }
+input:focus { outline-color: var(--navy-soft); }
+
+.btn { border-radius: 999px; padding: 11px 20px; }
+.btn.primary { background: var(--navy-soft); box-shadow: 0 10px 22px rgba(28, 99, 200, 0.18); }
+.btn.primary:hover { background: var(--navy); }
+.btn.ghost { background: #fff; border-color: var(--line); color: var(--navy); }
+.btn.ghost:hover { background: #eaf4ff; border-color: #bcd6ef; }
+.btn.tiny { padding: 6px 12px; font-size: 13px; }
+
+.card,
+.dash-card,
+.basic,
+.roadmap-item,
+.member,
+.broker-sheet {
+  border-color: var(--line);
+  box-shadow: 0 14px 34px rgba(16, 48, 84, 0.06);
+}
+
+.card { border-radius: 18px; }
+.gap, .dash-card { border-radius: 16px; }
+.tabs { border-bottom-color: var(--line); gap: 6px; }
+.tab { border-radius: 10px 10px 0 0; }
+.tab[aria-selected='true'] { color: var(--navy-soft); border-bottom-color: var(--navy-soft); }
+
+.chip { background: #fff; border-color: #d3e3f3; }
+.chip:hover { border-color: var(--navy-soft); color: var(--navy-soft); }
+
+.account-carriers li { background: #f4faff; border-color: var(--line); }
+
+.about-section { border-top-color: var(--line); }
+.about-hero h1 { letter-spacing: -0.035em; }
+
+.footer { max-width: 1120px; border-top-color: var(--line); color: var(--muted); }
+
+.broker-page {
+  background:
+    radial-gradient(900px 420px at 80% -12%, #d9ecff 0%, rgba(217, 236, 255, 0) 60%),
+    linear-gradient(180deg, #f4faff 0%, #ffffff 100%);
+}
+
+.broker-sheet { border-radius: 20px; }
+
+/* The section wrappers on the About, About us and checklist pages already read as
+   plain text; give the card-like blocks the same soft shadow as the landing tiles. */
+.roadmap-item,
+.team .member {
+  background: var(--card);
+  border-radius: 16px;
+  padding: 18px;
+}
+
+@media (max-width: 640px) {
+  main { padding: 16px 16px 56px; }
+}
