@@ -1725,3 +1725,22 @@ input:focus { outline-color: var(--navy-soft); }
   }
   .navlink { white-space: nowrap; }
 }
+
+/* The print sheet is the report only. The landing hero and the insurance sections are
+   screen furniture, and the soft shadows waste toner. */
+@media print {
+  body { background: #fff !important; }
+  main { max-width: none; padding: 0; }
+  .ins-home-hero,
+  .ins-home-block,
+  .report-binder-note,
+  .report-notice {
+    display: none !important;
+  }
+  .card,
+  .gap,
+  .dash-card,
+  .broker-sheet {
+    box-shadow: none;
+  }
+}
