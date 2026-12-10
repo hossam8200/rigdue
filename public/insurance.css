@@ -333,3 +333,54 @@
 @media (prefers-reduced-motion: reduce) {
   .ins-btn { transition: none; }
 }
+
+/* ---------- the front page, merged with the insurance story ---------- */
+.ins-home-hero {
+  padding: clamp(18px, 3.5vw, 40px) clamp(16px, 5vw, 48px) clamp(28px, 4.5vw, 48px);
+  background:
+    radial-gradient(900px 420px at 82% -12%, #cfe7ff 0%, rgba(207, 231, 255, 0) 62%),
+    linear-gradient(180deg, #f4faff 0%, #ffffff 100%);
+  border-bottom: 1px solid #e6eff8;
+}
+
+.ins-hero-home { max-width: 1120px; margin: 0 auto; padding: 0; }
+
+.ins-home-hero .ins-form { max-width: 560px; margin: 0 0 12px; }
+.ins-home-hero .ins-form .ins-btn { white-space: nowrap; }
+.ins-home-hero .name-results { background: #fff; border-color: var(--ins-line); max-width: 560px; }
+.ins-home-hero .chips { margin-top: 14px; }
+.ins-home-hero .chip { background: #fff; border-color: var(--ins-line); }
+.ins-home-hero .form-error { max-width: 560px; }
+.ins-home-card { align-self: start; }
+
+.ins-home-block {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 44px clamp(16px, 5vw, 48px) 0;
+}
+
+.ins-home-block h2 {
+  margin: 0 0 16px;
+  font-size: clamp(1.4rem, 2.6vw, 1.9rem);
+  letter-spacing: -0.025em;
+}
+
+.ins-home-block .ins-faq { max-width: 780px; }
+
+@media (max-width: 900px) {
+  .ins-home-hero { padding: 14px 16px 26px; }
+  .ins-home-block { padding-top: 34px; }
+}
+
+/* The merged hero reads as one panel, inset from the page like the report cards. */
+.ins-home-hero {
+  max-width: 1120px;
+  margin: 18px auto 0;
+  border: 1px solid #e6eff8;
+  border-radius: 26px;
+  overflow: hidden;
+}
+
+@media (max-width: 900px) {
+  .ins-home-hero { border-radius: 20px; margin: 10px 8px 0; }
+}

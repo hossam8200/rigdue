@@ -9,6 +9,7 @@
       content="Enter a USDOT number and see which compliance items are late, which expire in the next 90 days, and what to do about each one."
     />
     <link rel="stylesheet" href="/styles.css?v=20261210" />
+    <link rel="stylesheet" href="/insurance.css?v=20261210b" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312324a'/%3E%3Cpath d='M9 21V13h9l4 4v4h-3' stroke='%23e9b65a' stroke-width='2' fill='none'/%3E%3Ccircle cx='12' cy='21' r='1.8' fill='%23e9b65a'/%3E%3Ccircle cx='19' cy='21' r='1.8' fill='%23e9b65a'/%3E%3C/svg%3E" />
   </head>
   <body>
@@ -37,29 +38,59 @@
 
     <main>
       <div id="view-app">
-        <section class="hero">
-          <h1>Know what your authority needs next.</h1>
-          <p class="sub">
-            One USDOT number in, and you get every filing, certificate and driver document that is late or about to
-            expire — with the exact fix for each one.
-          </p>
-          <form id="lookup" class="lookup" autocomplete="off">
-            <label class="field">
-              <span class="field-label">USDOT number</span>
-              <input id="dot" name="dot" inputmode="numeric" placeholder="e.g. 264184" spellcheck="false" />
-            </label>
-            <button type="submit" class="btn primary">Check readiness</button>
-          </form>
-          <form id="name-search" class="lookup name-search" autocomplete="off">
-            <label class="field">
-              <span class="field-label">Or search by company name</span>
-              <input id="company-name" name="name" placeholder="e.g. sunrise logistics" spellcheck="false" maxlength="60" />
-            </label>
-            <button type="submit" class="btn ghost">Find the USDOT number</button>
-          </form>
-          <div class="name-results" id="name-results" hidden></div>
-          <div class="chips" id="chips" aria-label="Carriers you have checked"></div>
-          <p class="form-error" id="error" role="alert" hidden></p>
+        <section class="ins ins-home-hero">
+          <div class="ins-hero ins-hero-home">
+            <div class="ins-hero-copy">
+              <p class="ins-eyebrow">Financial responsibility, 49 CFR 387</p>
+              <h1>Your authority lives on a certificate.</h1>
+              <p class="ins-sub">
+                A lapsed insurance filing is the most common way a healthy carrier stops being able to dispatch. Enter
+                a USDOT number: you get the filing FMCSA holds, the coverage your authority requires, and every other
+                date that can stop you, in one ranked list.
+              </p>
+              <form id="lookup" class="ins-form" autocomplete="off">
+                <label class="ins-field">
+                  <span>USDOT number</span>
+                  <input id="dot" name="dot" inputmode="numeric" placeholder="e.g. 264184" spellcheck="false" />
+                </label>
+                <button type="submit" class="ins-btn">Check readiness</button>
+              </form>
+              <form id="name-search" class="ins-form" autocomplete="off">
+                <label class="ins-field">
+                  <span>Or search by company name</span>
+                  <input id="company-name" name="name" placeholder="e.g. sunrise logistics" spellcheck="false" maxlength="60" />
+                </label>
+                <button type="submit" class="ins-btn ins-btn-ghost">Find the USDOT number</button>
+              </form>
+              <div class="name-results" id="name-results" hidden></div>
+              <div class="chips" id="chips" aria-label="Carriers you have checked"></div>
+              <p class="form-error" id="error" role="alert" hidden></p>
+              <p class="ins-note">
+                Free, no account, no card. Rigdue does not sell insurance: it reads the public FMCSA filing and the dates
+                you keep.
+              </p>
+            </div>
+
+            <aside class="ins-card ins-home-card" aria-label="The numbers that matter">
+              <div class="ins-card-head">
+                <div>
+                  <p class="ins-card-label">The numbers that matter</p>
+                  <h2>A filing, not a formality</h2>
+                </div>
+              </div>
+              <dl class="ins-rows">
+                <div><dt>General for-hire freight minimum</dt><dd>$750,000</dd></div>
+                <div><dt>Hazardous and oil loads</dt><dd>$1,000,000</dd></div>
+                <div><dt>Notice before a cancellation reaches FMCSA</dt><dd>30 days</dd></div>
+                <div><dt>Between an active authority and a suspension order</dt><dd>1 filing</dd></div>
+              </dl>
+              <p class="ins-card-foot">
+                The report shows the amount FMCSA requires for your authority, the amount on file, and the insurer named
+                on it.
+              </p>
+              <a class="ins-btn ins-btn-ghost" href="/insurance">How the filing works</a>
+            </aside>
+          </div>
         </section>
 
         <section id="report" hidden>
@@ -103,23 +134,71 @@
           </div>
         </section>
 
-        <section class="explain card" id="explain">
-          <h2>What this page checks</h2>
-          <p>
-            Twenty-three checks drawn from the FMCSA registration and safety regulations: operating authority, the
-            BOC-3 process agent, liability insurance filings, the MCS-150 update, UCR and IRP registration, the
-            new-entrant audit window, CDL and medical certificates, the annual MVR review, Clearinghouse annual
-            queries, random testing rates, each of the seven CSA BASICs against FMCSA's own alert threshold, and repeat
-            violations at the same inspection defect.
-          </p>
-          <p>
-            Five of those dates are not published anywhere: insurance expiry, UCR year, IRP year, BOC-3 and driver
-            documents. Enter them once under <b>Your records</b> and they are scored and calendared like any other check.
-          </p>
-          <p class="muted">
-            Every item cites its source. Nothing here is legal advice, and Rigdue is not affiliated with or endorsed
-            by FMCSA or the U.S. Department of Transportation.
-          </p>
+        <section class="ins-home-block">
+          <h2>Why a filing fails without anyone noticing</h2>
+          <div class="ins-grid">
+            <article class="ins-tile">
+              <h3>The renewal moved</h3>
+              <p>The insurer changes the policy period, or the certificate goes to an old address. The old filing expires on its own date and nothing on the truck changes.</p>
+            </article>
+            <article class="ins-tile">
+              <h3>The payment cleared late</h3>
+              <p>A missed instalment can cancel the policy, and the insurer then files a cancellation with FMCSA. The carrier finds out at a scale or from a broker.</p>
+            </article>
+            <article class="ins-tile">
+              <h3>The record was never matched</h3>
+              <p>A new carrier buys insurance before the authority is granted, and the filing is never tied to the docket. FMCSA shows no coverage while the carrier pays every month.</p>
+            </article>
+          </div>
+        </section>
+
+        <section class="ins-home-block ins-split">
+          <div>
+            <h2>What Rigdue checks</h2>
+            <p class="ins-lead">
+              Twenty-three checks drawn from the FMCSA registration and safety regulations, insurance first: operating
+              authority, the BOC-3 agent, the liability filing and its required minimum, the MCS-150, UCR and IRP, the
+              new-entrant audit window, the driver file, and each CSA BASIC against FMCSA's own alert threshold.
+            </p>
+            <ul class="ins-list">
+              <li><b>The filing, not just the date.</b> The coverage on file, the amount required and the insurer named on it.</li>
+              <li><b>The dates FMCSA never publishes.</b> Insurance expiry, UCR and IRP years, BOC-3, and every driver document, entered once under <b>Your records</b>.</li>
+              <li><b>A warning before it lapses.</b> Email at 90, 30 and 7 days, and a calendar feed for the whole year.</li>
+              <li><b>Every item cites its source.</b> Twenty-three checks, each with its regulation and the date it was last reviewed.</li>
+            </ul>
+          </div>
+          <div class="ins-flow">
+            <h3>How it runs</h3>
+            <ol>
+              <li><span>1</span> Enter the USDOT number, or the company name.</li>
+              <li><span>2</span> Read the FMCSA filing and the safety record.</li>
+              <li><span>3</span> Compare it with the certificate you hold.</li>
+              <li><span>4</span> Keep the renewal on a calendar that emails you.</li>
+            </ol>
+            <p class="ins-note">
+              Rigdue never files anything for you. Every filing stays in your hands, with your insurer and your agent.
+            </p>
+            <a class="ins-btn ins-btn-ghost" href="/insurance">More on insurance filings</a>
+          </div>
+        </section>
+
+        <section class="ins-home-block">
+          <h2>Questions carriers ask</h2>
+          <div class="ins-faq">
+            <details>
+              <summary>Does Rigdue sell or quote insurance?</summary>
+              <p>No. Rigdue is not an insurer, an agency or a broker. The report reads the public FMCSA record and the dates you enter.</p>
+            </details>
+            <details>
+              <summary>Is the minimum the same for every carrier?</summary>
+              <p>No. It depends on what you haul: $750,000 for general freight, $1,000,000 for many hazardous and oil loads, $5,000,000 for the highest-risk substances. The report shows what FMCSA requires for your authority.</p>
+            </details>
+            <details>
+              <summary>What happens when the filing lapses?</summary>
+              <p>FMCSA can suspend or revoke the operating authority, and the carrier cannot legally dispatch. A broker that checks the record sees it too.</p>
+            </details>
+          </div>
+          <p class="muted small">Informational tool. Not legal advice, and not an insurance quote. Not affiliated with or endorsed by FMCSA or DOT.</p>
         </section>
       </div>
 
