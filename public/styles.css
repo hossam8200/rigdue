@@ -1790,3 +1790,8 @@ input[type='file']::file-selector-button:hover { background: #eaf4ff; }
 .broker-table td { overflow-wrap: anywhere; }
 .broker-table th:first-child { width: 92px; }
 .binder-page .broker-table th:last-child { width: 110px; }
+
+/* Long next-step text in the broker and binder tables wraps inside the sheet.
+   The last column keeps its date on one line. */
+.broker-table td { white-space: normal; }
+.broker-table td:last-child { white-space: nowrap; }
