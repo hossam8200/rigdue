@@ -1701,3 +1701,27 @@ input:focus { outline-color: var(--navy-soft); }
 @media (max-width: 640px) {
   main { padding: 16px 16px 56px; }
 }
+
+/* The top bar stacks on a phone: brand and data badge on the first row, the nav on the
+   second. Before this the wordmark sat under the nav links. */
+@media (max-width: 760px) {
+  .topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    padding: 10px 16px;
+  }
+
+  .brand { grid-column: 1; min-width: 0; }
+  .tagline { display: none; }
+  .topbar-right { grid-column: 2; justify-self: end; }
+  .topnav {
+    grid-column: 1 / -1;
+    margin-left: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .navlink { white-space: nowrap; }
+}

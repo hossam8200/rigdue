@@ -197,7 +197,7 @@ export function buildBrokerPage(report, { origin = '', at = new Date().toISOStri
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <title>${htmlEscape(report.carrier.legalName)} — compliance status</title>
-<link rel="stylesheet" href="/styles.css?v=20261211" />
+<link rel="stylesheet" href="/styles.css?v=20261212" />
 </head>
 <body class="broker-page">
 <main class="broker-sheet">
@@ -279,7 +279,7 @@ export function buildBinder(report, { origin = '', documents = [], at = new Date
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <title>${htmlEscape(report.carrier.legalName)} — audit binder</title>
-<link rel="stylesheet" href="/styles.css?v=20261211" />
+<link rel="stylesheet" href="/styles.css?v=20261212" />
 </head>
 <body class="broker-page binder-page">
 <main class="broker-sheet">
@@ -327,7 +327,7 @@ export function buildDriverPage(token, { driver = null, carrier = null, error = 
   if (!driver) {
     return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="robots" content="noindex" /><title>Driver link</title><link rel="stylesheet" href="/styles.css?v=20261211" /></head>
+<meta name="robots" content="noindex" /><title>Driver link</title><link rel="stylesheet" href="/styles.css?v=20261212" /></head>
 <body class="broker-page"><main class="broker-sheet"><h1>This link is not valid</h1>
 <p>It has expired or was already used. Ask the office to send a new one.</p></main></body></html>`;
   }
@@ -344,7 +344,7 @@ export function buildDriverPage(token, { driver = null, carrier = null, error = 
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <title>Your driver file — ${htmlEscape(carrier ? carrier.legal_name : 'Rigdue')}</title>
-<link rel="stylesheet" href="/styles.css?v=20261211" />
+<link rel="stylesheet" href="/styles.css?v=20261212" />
 </head>
 <body class="broker-page">
 <main class="broker-sheet driver-sheet">
