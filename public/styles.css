@@ -1744,3 +1744,49 @@ input:focus { outline-color: var(--navy-soft); }
     box-shadow: none;
   }
 }
+
+/* The last warm greys and creams from the first design. */
+.count,
+.due-pill,
+th,
+.calendar-url,
+.account-carriers li {
+  background: #f4faff;
+  border-color: var(--line);
+}
+
+.track { background: #e6f0fa; }
+
+.wait-tag {
+  background: #eaf4ff;
+  color: var(--navy);
+}
+
+.name-results { border-color: var(--line); }
+
+.broker-facts dt,
+.broker-page .muted { color: var(--muted); }
+
+.broker-table th,
+.broker-table td { border-bottom-color: var(--line); }
+
+input[type='file']::file-selector-button {
+  font: inherit;
+  font-size: 14px;
+  margin-right: 10px;
+  padding: 7px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--navy);
+  cursor: pointer;
+}
+
+input[type='file']::file-selector-button:hover { background: #eaf4ff; }
+
+/* The broker and binder sheets are narrow. Wrap long next-step text instead of
+   letting the table push past the sheet edge. */
+.broker-table { table-layout: fixed; }
+.broker-table td { overflow-wrap: anywhere; }
+.broker-table th:first-child { width: 92px; }
+.binder-page .broker-table th:last-child { width: 110px; }
