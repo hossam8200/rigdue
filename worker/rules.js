@@ -50,6 +50,140 @@ export const BASICS = [
 
 const SEVERITY_WEIGHT = { critical: 16, warning: 7, info: 2 };
 
+// The date each rule was last read against the regulation, and what changed. A compliance
+// product owes the carrier this: a stale rule is worse than no rule, because the carrier stops
+// checking for itself. Bump REVIEWED and add a CHANGES line whenever a rule is re-read.
+export const REVIEWED = '2026-12-01';
+
+export const RULE_REVIEWS = [
+  { key: 'authority', title: 'Operating authority active', source: '49 CFR 366; FMCSA Licensing & Insurance', reviewed: REVIEWED },
+  { key: 'boc3', title: 'BOC-3 process agent', source: '49 CFR Part 366', reviewed: REVIEWED },
+  { key: 'oos_order', title: 'Out-of-service order', source: 'FMCSA SAFER snapshot', reviewed: REVIEWED },
+  { key: 'insurance', title: 'Liability insurance renewal', source: '49 CFR 387; BMC-91/91X', reviewed: REVIEWED },
+  { key: 'underinsured', title: 'Coverage at or above the minimum', source: '49 CFR 387.9; FMCSA MOTUS', reviewed: REVIEWED },
+  { key: 'mcs150', title: 'MCS-150 update', source: '49 CFR 390.19', reviewed: REVIEWED },
+  { key: 'ucr', title: 'UCR registration', source: 'Unified Carrier Registration Plan', reviewed: REVIEWED },
+  { key: 'irp', title: 'IRP apportioned registration', source: 'International Registration Plan', reviewed: REVIEWED },
+  { key: 'new_entrant', title: 'New-entrant safety audit window', source: '49 CFR 385.308', reviewed: REVIEWED },
+  { key: 'med', title: 'Driver medical certificate', source: '49 CFR 391.45', reviewed: REVIEWED },
+  { key: 'cdl', title: 'Driver licence', source: '49 CFR 383.23', reviewed: REVIEWED },
+  { key: 'mvr', title: 'Annual MVR review', source: '49 CFR 391.25', reviewed: REVIEWED },
+  { key: 'ch', title: 'Clearinghouse annual query', source: '49 CFR Part 382 Subpart G', reviewed: REVIEWED },
+  { key: 'random_pool', title: 'Random testing rate', source: '49 CFR 382.305', reviewed: REVIEWED },
+  { key: 'basics', title: 'CSA BASIC alert threshold', source: 'FMCSA Safety Measurement System', reviewed: REVIEWED },
+  { key: 'crash_record', title: 'Crash record', source: '49 CFR 390.5; FMCSA SAFER', reviewed: REVIEWED },
+];
+
+// Newest first. This is the public change log for the rule set, not a marketing page.
+export const RULE_CHANGES = [
+  {
+    date: '2026-12-01',
+    text: 'Insurance checks now compare the FMCSA MOTUS filing with the date the carrier entered, and say so when the two disagree.',
+  },
+  {
+    date: '2026-07-01',
+    text: 'Added the MOTUS coverage check after FMCSA froze Licensing & Insurance on 14 May 2026. A filing below the required minimum is a critical item.',
+  },
+  {
+    date: '2026-01-01',
+    text: 'UCR fees and the 2026 registration year were re-read against the UCR Plan schedule. The $46 figure is the 0–2 vehicle bracket.',
+  },
+];
+
+function normalizeName(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+// FMCSA publishes the filing; the carrier types the renewal date. When the two describe
+// different things, that is worth saying before the authority is suspended for it.
+function reconcileFilings(carrier, motus, profile) {
+  const items = [];
+  const expiry = carrier.insurance_expiry || null;
+  const enteredCarrier = (profile && profile.insurance_carrier) || carrier.insurance_carrier || null;
+  const today = new Date().toISOString().slice(0, 10);
+
+  if (!motus) {
+    items.push({
+      level: 'unknown',
+      text: 'FMCSA has no MOTUS filing record for this USDOT number yet. Insurance and BOC-3 filings show up there only after the insurer files them.',
+    });
+    return items;
+  }
+
+  if (motus.coverageOnFile && motus.insurer && enteredCarrier && normalizeName(motus.insurer) !== normalizeName(enteredCarrier)) {
+    items.push({
+      level: 'warning',
+      text:
+        'FMCSA lists ' + motus.insurer + ' as the insurer on file; your records say ' + enteredCarrier +
+        '. Check which certificate is current before you send either one to a broker.',
+    });
+  }
+
+  if (expiry && motus.policyEffective && expiry < motus.policyEffective) {
+    items.push({
+      level: 'warning',
+      text:
+        'Your renewal date (' + expiry + ') is before the effective date on the FMCSA filing (' + motus.policyEffective +
+        '). One of the two is wrong.',
+    });
+  }
+
+  if (expiry && expiry < today && motus.coverageOnFile) {
+    items.push({
+      level: 'warning',
+      text:
+        'Your records say the certificate expired on ' + expiry + ', but FMCSA still shows ' +
+        usd(motus.coverageOnFile) + ' of coverage on file. A replacement certificate may already be filed — confirm which one is current, then update the date.',
+    });
+  }
+
+  if (!expiry && motus.coverageOnFile) {
+    items.push({
+      level: 'info',
+      text:
+        'FMCSA shows ' + usd(motus.coverageOnFile) + ' of liability coverage on file' +
+        (motus.requiredCoverage ? ' against ' + usd(motus.requiredCoverage) + ' required' : '') +
+        '. Add the renewal date under Your records so the calendar can warn you before it lapses.',
+    });
+  }
+
+  if (motus.boc3 && profile && profile.boc3_filed === 'no') {
+    items.push({
+      level: 'warning',
+      text:
+        'Your records say no BOC-3 is filed, but FMCSA shows a process agent' +
+        (motus.boc3.agent ? ' (' + motus.boc3.agent + ')' : '') +
+        '. Correct the record so the report stops asking for it.',
+    });
+  }
+
+  return items;
+}
+
+// What the product can actually see of a driver qualification file. The regulation lists more
+// documents than Rigdue stores, so the meter counts these four and says so.
+function driverFile(driver) {
+  const parts = [
+    { key: 'cdl', label: 'CDL date', ok: Boolean(driver.cdlExpiry) && driver.cdlDays !== null && driver.cdlDays >= 0 },
+    { key: 'med', label: 'Medical card', ok: Boolean(driver.medCardExpiry) && driver.medDays !== null && driver.medDays >= 0 },
+    { key: 'mvr', label: 'MVR in the last year', ok: driver.mvrDays !== null && driver.mvrDays >= -365 },
+    {
+      key: 'ch',
+      label: 'Clearinghouse query in the last year',
+      ok: driver.clearinghouseDays !== null && driver.clearinghouseDays >= -365,
+    },
+  ];
+  const done = parts.filter((p) => p.ok).length;
+  return {
+    total: parts.length,
+    done,
+    percent: Math.round((done / parts.length) * 100),
+    missing: parts.filter((p) => !p.ok).map((p) => p.label),
+  };
+}
+
 function usd(value) {
   if (value === null || value === undefined || !Number.isFinite(Number(value))) return 'an amount FMCSA does not publish';
   return '$' + Number(value).toLocaleString('en-US', { maximumFractionDigits: 0 });
@@ -380,7 +514,8 @@ export function buildReport({ carrier: rawCarrier, drivers = [], basics = [], pr
 
     const worst = med !== null && med < 0 ? 'critical' : cdl !== null && cdl < 0 ? 'critical' : med !== null && med <= 30 ? 'warning' : cdl !== null && cdl <= 30 ? 'warning' : 'ok';
 
-    return { name: d.name, medCardExpiry: d.med_card_expiry, medDays: med, cdlExpiry: d.cdl_expiry, cdlDays: cdl, mvrDays: mvr, clearinghouseDays: ch, status: worst };
+    const row = { name: d.name, medCardExpiry: d.med_card_expiry, medDays: med, cdlExpiry: d.cdl_expiry, cdlDays: cdl, mvrDays: mvr, clearinghouseDays: ch, status: worst };
+    return { id: d.id ?? null, ...row, dq: driverFile(row) };
   });
 
   if (drivers.length && carrier.random_pool_pct && carrier.random_pool_pct < 50) {
@@ -544,6 +679,8 @@ export function buildReport({ carrier: rawCarrier, drivers = [], basics = [], pr
     gaps: sorted,
     calendar: calendar.map((i) => ({ key: i.key, title: i.title, area: i.area, severity: i.severity, dueDate: i.dueDate, daysLeft: i.daysLeft })),
     drivers: driverRows,
+    filingsCheck: reconcileFilings(carrier, motus, profile),
+    ruleReview: { reviewedAt: REVIEWED, changes: RULE_CHANGES },
     basics: basicRows,
     sms,
     unverified,

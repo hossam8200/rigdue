@@ -49,7 +49,9 @@ const env = { ASSETS: { fetch: serveAsset } };
 
 const server = http.createServer(async (req, res) => {
   try {
-    const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    // Behind the preview proxy the Host header is the internal address, so the origin check in the
+    // Worker would reject every write. PUBLIC_HOST is the address the browser actually used.
+    const url = new URL(req.url, `http://${process.env.PUBLIC_HOST || req.headers.host || 'localhost'}`);
     let body;
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       const chunks = [];

@@ -2,8 +2,9 @@
 
 ## What is stored
 
-Dates only — no licence numbers, no SSNs, no test results, no document scans. That is a deliberate product
-decision: the fields below are enough to compute every deadline, and nothing below is a sensitive identifier.
+Dates, plus the files the carrier chooses to upload. No licence numbers, no SSNs and no test results: the fields
+below are enough to compute every deadline, and the `documents` table holds only what a carrier sends as proof
+(an insurance certificate, a medical card, an MVR). Files are capped at 1.4 MB and twenty per carrier.
 
 ### `carriers`
 
@@ -275,3 +276,33 @@ up one carrier at a time, and are the intended basis for the planned nightly syn
   [LEGAL-AND-SCOPE.md](LEGAL-AND-SCOPE.md).
 - Percentiles are relative to carriers with a similar number of inspections, per the SMS methodology; they are
   not a safety rating.
+
+### `driver_links`
+
+One-use links so a driver can enter their own dates from a phone. Only the SHA-256 of the token is stored, the
+link is tied to one driver of one carrier, and it stops after the driver saves or after 7 days.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `token_hash` | TEXT | primary key, SHA-256 of the URL token |
+| `user_id` | INTEGER | the account that made the link; uploaded files go to it |
+| `dot` | TEXT | the carrier |
+| `driver_id` | INTEGER | the `drivers.id` the link may write |
+| `created_at` | TEXT | ISO timestamp |
+| `expires_at` | TEXT | ISO timestamp, 7 days after creation |
+| `used_at` | TEXT | set on the first save; a used link is refused |
+
+### `waits`
+
+An item parked on a person or a company, with a date and a note. It is deliberately **not** a "done" row: the
+item stays in the gap list and in the score, so parking cannot be used to hide a deadline.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `user_id`, `dot`, `item_key` | | primary key; `item_key` is the gap key from the report |
+| `until` | TEXT | ISO date the carrier expects an answer, nullable |
+| `note` | TEXT | who or what it is waiting on, 120 characters |
+| `created_at` | TEXT | ISO timestamp |
+
+Sessions now carry `created_at`, so the account page can list the signed-in devices (date and expiry, never the
+token) and sign all but the current one out.

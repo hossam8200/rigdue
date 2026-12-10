@@ -18,6 +18,12 @@ and no support rota.
 - [x] Dated reminders at 90, 30 and 7 days, one per deadline, from a daily Cron Trigger
 - [x] One owner per carrier, a one-use email sign-in link, a document store and a read-only broker page
 - [x] Carrier search and sort, and a "since your last visit" note on each report
+- [x] A driver self-service link, so drivers enter their own CDL, medical card, MVR and Clearinghouse dates
+- [x] A driver file meter per driver (the four items the product can see)
+- [x] FMCSA's filing check against the carrier's own dates, with a named disagreement
+- [x] An `/insurance` page with a working USDOT filing check, and a company-name lookup
+- [x] A rule review page, the review date on each report and a public change log
+- [x] A printable audit binder, parked items ("waiting on"), account export, and password and device control
 - [x] About us page with the co-founder profile
 - [x] Product documentation under `docs/`
 - [x] Repository published at github.com/hossam8200/rigdue

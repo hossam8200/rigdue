@@ -173,3 +173,24 @@ manifest. `spa: false`, and the Worker itself falls back to `index.html` for unk
   input and a record missing them is capped at 79.
 - The cost-per-mile panel prices fuel only. MPG, monthly miles and every non-fuel cost stay the carrier's own
   numbers in the browser; no default is invented.
+
+## Routes added after the first release
+
+```
+GET  /api/search?name=            -> public census file by company name (max 8 matches)
+GET  /api/rules                   -> every check, its citation, the review date, the change log
+GET  /insurance                   -> static insurance page (insurance.html)
+POST /api/carrier/:dot/drivers/:id/link   -> one-use driver link, 7 days
+GET  /d/:token                    -> the driver's own form (token is the only key)
+POST /api/driver-link/:token      -> driver dates plus an optional file; the link then stops
+PUT  /api/carrier/:dot/wait/:key  -> park an item on someone, with a date and a note
+DEL  /api/carrier/:dot/wait/:key  -> unpark it
+GET  /api/carrier/:dot/binder     -> printable audit binder (signed in, carrier on the account)
+POST /api/account/password        -> change the password, sign out the other devices
+GET|POST /api/account/sessions    -> list signed-in devices, or sign out the others
+GET  /api/account/export.json     -> the whole account in one JSON file
+```
+
+Every non-GET request is refused unless its `Origin` is this site (`crossOrigin()` in `worker/index.js`).
+Responses carry a content security policy, `nosniff`, `frame-ancestors 'none'` and a referrer policy
+(`harden()`), so a stored file cannot run script in the site's name.

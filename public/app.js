@@ -175,6 +175,21 @@ function renderReport(report, { scroll = true } = {}) {
 
   paintReportNotice(report);
 
+  // The binder is a signed-in, owner-only page: it carries the uploaded proof, which a stranger
+  // who looked the carrier up must not reach.
+  const binder = $('#binder-link');
+  if (binder) {
+    const allowed = Boolean(authState.user) && !report.locked;
+    binder.hidden = !allowed;
+    if (allowed) binder.href = '/api/carrier/' + encodeURIComponent(report.dot) + '/binder';
+  }
+  const binderNote = $('#binder-note');
+  if (binderNote) {
+    binderNote.hidden = !(authState.user && !report.locked);
+    binderNote.textContent =
+      'The binder adds the driver dates and the files you uploaded to the report, in the order an auditor asks for them.';
+  }
+
   $('#report').hidden = false;
   if (scroll) $('#report').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -238,8 +253,19 @@ function renderGaps(report) {
             ? `<span class="due-pill ${pillClass(g.daysLeft)}">${fmtDate(g.dueDate)} · ${dayLabel(g.daysLeft)}</span>`
             : '<span class="due-pill over">now</span>'
         }
+        ${
+          g.wait
+            ? `<span class="wait-tag">Waiting on ${esc(g.wait.note)}${g.wait.until ? ' to ' + fmtDate(g.wait.until) : ''}</span>`
+            : ''
+        }
         <span class="source">${esc(g.source)}</span>
         ${authState.user ? `<button class="btn tiny done-btn" type="button" data-done="${esc(g.key)}">Mark done</button>` : ''}
+        ${
+          authState.user
+            ? `<button class="text-link small" type="button" data-wait="${esc(g.key)}">${g.wait ? 'Change' : 'Waiting on…'}</button>`
+            : ''
+        }
+        ${g.wait && authState.user ? `<button class="text-link small" type="button" data-unwait="${esc(g.key)}">Clear</button>` : ''}
       </div>
     </article>`,
       )
@@ -255,6 +281,12 @@ function wireDoneControls(report) {
   document.querySelectorAll('#panel-overview [data-done]').forEach((button) => {
     button.addEventListener('click', () => setDone(button.dataset.done, true));
   });
+  document.querySelectorAll('#panel-overview [data-wait]').forEach((button) => {
+    button.addEventListener('click', () => setWait(button.dataset.wait, report));
+  });
+  document.querySelectorAll('#panel-overview [data-unwait]').forEach((button) => {
+    button.addEventListener('click', () => clearWait(button.dataset.unwait));
+  });
   const show = $('#show-done');
   if (show) {
     show.addEventListener('click', async () => {
@@ -266,6 +298,49 @@ function wireDoneControls(report) {
       );
       loadReport(report.dot);
     });
+  }
+}
+
+// Park an item on a person or a company. The item stays in the list and in the score: parking is
+// how a carrier records "the insurer has it" without pretending the deadline is closed.
+async function setWait(key, report) {
+  if (!state.report) return;
+  const current = (report.gaps.find((g) => g.key === key) || {}).wait || {};
+  const note = window.prompt('Who or what are you waiting on? For example: the insurer, the agent, the state.', current.note || '');
+  if (note === null) return;
+  if (!note.trim()) {
+    await clearWait(key);
+    return;
+  }
+  const until = window.prompt('Until which date? Use 2027-03-01, or leave this empty.', current.until || '');
+  if (until === null) return;
+  try {
+    const res = await fetch(
+      '/api/carrier/' + encodeURIComponent(state.report.dot) + '/wait/' + encodeURIComponent(key),
+      { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ note: note.trim(), until: until.trim() || null }) },
+    );
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || 'Could not park that item.');
+    renderReport(body, { scroll: false });
+    selectTab('overview');
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+async function clearWait(key) {
+  if (!state.report) return;
+  try {
+    const res = await fetch(
+      '/api/carrier/' + encodeURIComponent(state.report.dot) + '/wait/' + encodeURIComponent(key),
+      { method: 'DELETE' },
+    );
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || 'Could not clear that.');
+    renderReport(body, { scroll: false });
+    selectTab('overview');
+  } catch (err) {
+    alert(err.message);
   }
 }
 
@@ -396,12 +471,28 @@ function filingsBlock(report) {
     </div>`;
 }
 
+// FMCSA's filing next to the carrier's own dates. A disagreement is worth more than either one
+// alone, so it is shown above the form rather than buried in the gap list.
+function filingsCheckBlock(report) {
+  const items = report.filingsCheck || [];
+  if (!items.length) return '';
+  const label = { warning: 'Check this', info: 'Note', unknown: 'Unknown' };
+  return `
+    <div class="safety-block filings-check">
+      <p class="eyebrow">FMCSA's filing against your records</p>
+      <ul class="about-list">${items
+        .map((item) => `<li class="check-${esc(item.level)}"><b>${esc(label[item.level] || 'Note')}:</b> ${esc(item.text)}</li>`)
+        .join('')}</ul>
+    </div>`;
+}
+
 function renderRecords(report) {
   const p = report.profile || {};
   const missing = report.unverified || [];
 
   $('#panel-records').innerHTML = `
     <form id="records-form" class="records-form" autocomplete="off">
+      ${filingsCheckBlock(report)}
       ${filingsBlock(report)}
       <h3 class="form-title">Your records</h3>
       <p class="muted small form-intro">
@@ -483,18 +574,28 @@ function renderDrivers(report) {
     <div class="table-wrap">
       <table>
         <thead>
-          <tr><th>Driver</th><th>CDL</th><th>Medical card</th><th>Last MVR</th><th>Clearinghouse</th><th></th></tr>
+          <tr><th>Driver</th><th>CDL</th><th>Medical card</th><th>Last MVR</th><th>Clearinghouse</th><th>File</th><th></th></tr>
         </thead>
         <tbody>${report.drivers
           .map(
             (d) => `
           <tr>
-            <td>${esc(d.name)}</td>
+            <td>${esc(d.name)}${
+              d.dq && d.dq.missing.length
+                ? `<br /><span class="muted small">Missing: ${esc(d.dq.missing.join(', '))}</span>`
+                : ''
+            }</td>
             ${dateCell(d.cdlExpiry, d.cdlDays, 30)}
             ${dateCell(d.medCardExpiry, d.medDays, 30)}
             ${agoCell(d.mvrDays, 365)}
             ${agoCell(d.clearinghouseDays, 365)}
-            <td class="actions-cell"><button class="btn ghost tiny" type="button" data-driver-id="${esc(d.id)}">Remove</button></td>
+            <td class="num"><span class="pill ${d.dq && d.dq.percent >= 100 ? 'ok' : d.dq && d.dq.percent >= 50 ? 'soon' : 'late'}">${
+              d.dq ? d.dq.done + '/' + d.dq.total : '—'
+            }</span></td>
+            <td class="actions-cell">
+              ${d.id ? `<button class="btn ghost tiny" type="button" data-driver-link="${esc(d.id)}">Send link</button>` : ''}
+              <button class="btn ghost tiny" type="button" data-driver-id="${esc(d.id)}">Remove</button>
+            </td>
           </tr>`,
           )
           .join('')}</tbody>
@@ -519,10 +620,38 @@ function renderDrivers(report) {
         <button class="btn primary" type="submit">Add driver</button>
         <p class="form-error" id="driver-error" hidden></p>
       </div>
-      <p class="muted small">Dates only. Rigdue does not store licence numbers or test results.</p>
+      <p class="muted small">
+        Dates only. Rigdue does not store licence numbers or test results. <b>Send link</b> makes a one-use address so
+        the driver can enter their own dates from a phone, or photograph the medical card. It lasts 7 days and stops
+        after the driver saves.
+      </p>
     </form>`;
 
   wireDriverForm();
+
+  document.querySelectorAll('[data-driver-link]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        const res = await fetch(
+          '/api/carrier/' + encodeURIComponent(state.report.dot) + '/drivers/' + encodeURIComponent(button.dataset.driverLink) + '/link',
+          { method: 'POST' },
+        );
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error || 'Could not make the link.');
+        try {
+          await navigator.clipboard.writeText(body.url);
+          alert('Link for ' + body.driver + ' copied. Send it to the driver. It works once and lasts ' + body.days + ' days.');
+        } catch {
+          window.prompt('Send this link to ' + body.driver + '. It works once and lasts ' + body.days + ' days:', body.url);
+        }
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        button.disabled = false;
+      }
+    });
+  });
 
   document.querySelectorAll('[data-driver-id]').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -1234,10 +1363,29 @@ function paintTeam(data) {
   });
 }
 
-// The carrier pickers in the files and broker panels follow the same list as the dashboard.
+function paintSessions(sessions) {
+  const list = $('#session-list');
+  if (!list) return;
+  const rows = sessions || [];
+  const countEl = $('#session-count');
+  if (countEl) {
+    countEl.textContent =
+      rows.length + ' signed-in device' + (rows.length === 1 ? '' : 's') + '. A device is signed out when its session ends.';
+  }
+  list.innerHTML = rows.length
+    ? rows
+        .map(
+          (s) => `<li>Signed in ${esc(String(s.createdAt || '').slice(0, 10) || 'earlier')}
+            <span class="muted small">until ${esc(String(s.expiresAt || '').slice(0, 10))}</span></li>`,
+        )
+        .join('')
+    : '<li class="muted small">No sessions recorded.</li>';
+}
+
+// The carrier pickers in the files, binder and broker panels follow the same list as the dashboard.
 function paintCarrierSelects() {
   const rows = state.dashboard || [];
-  for (const id of ['#document-carrier', '#share-carrier']) {
+  for (const id of ['#document-carrier', '#share-carrier', '#binder-carrier']) {
     const select = $(id);
     if (!select) continue;
     const keep = select.value;
@@ -1278,15 +1426,17 @@ async function loadDashboard() {
 async function loadAccount() {
   if (!authState.user) return;
   try {
-    const [dash, team, changes, cal] = await Promise.all([
+    const [dash, team, changes, cal, sessions] = await Promise.all([
       fetch('/api/dashboard').then((r) => r.json()),
       fetch('/api/team').then((r) => r.json()),
       fetch('/api/account/changes').then((r) => r.json()),
       fetch('/api/account/calendar').then((r) => r.json()),
+      fetch('/api/account/sessions').then((r) => r.json()),
     ]);
     paintDashboard(dash.carriers || []);
     paintTeam(team);
     paintChanges(changes.changes || []);
+    paintSessions(sessions.sessions || []);
 
     const url = cal.url || '';
     const urlEl = $('#calendar-url');
@@ -1854,6 +2004,73 @@ function wireAuth() {
     });
   }
 
+  const passwordForm = $('#password-form');
+  if (passwordForm) {
+    passwordForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const errorEl = $('#password-error');
+      errorEl.hidden = true;
+      const data = new FormData(passwordForm);
+      if (String(data.get('next') || '') !== String(data.get('confirm') || '')) {
+        errorEl.textContent = 'The two new passwords are different.';
+        errorEl.hidden = false;
+        return;
+      }
+      const button = passwordForm.querySelector('button[type="submit"]');
+      button.disabled = true;
+      try {
+        const res = await fetch('/api/account/password', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ current: data.get('current'), next: data.get('next') }),
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error || 'Could not save the password.');
+        passwordForm.reset();
+        notice('Password saved. The other devices are signed out.');
+        await loadAccount();
+      } catch (err) {
+        errorEl.textContent = err.message;
+        errorEl.hidden = false;
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
+  const revoke = $('#session-revoke');
+  if (revoke) {
+    revoke.addEventListener('click', async () => {
+      revoke.disabled = true;
+      try {
+        const res = await fetch('/api/account/sessions', { method: 'POST' });
+        const body = await res.json();
+        notice(
+          body.removed
+            ? body.removed + ' other device' + (body.removed === 1 ? ' was' : 's were') + ' signed out.'
+            : 'No other device was signed in.',
+        );
+        await loadAccount();
+      } catch {
+        notice('Could not reach the server.');
+      } finally {
+        revoke.disabled = false;
+      }
+    });
+  }
+
+  const binderOpen = $('#binder-open');
+  if (binderOpen) {
+    binderOpen.addEventListener('click', () => {
+      const select = $('#binder-carrier');
+      if (!select || !select.value) {
+        notice('Check a carrier first, then the binder has something to print.');
+        return;
+      }
+      window.open('/api/carrier/' + encodeURIComponent(select.value) + '/binder', '_blank', 'noopener');
+    });
+  }
+
   document.addEventListener('click', async (event) => {
     const verify = event.target.closest && event.target.closest('#verify-send');
     if (!verify) return;
@@ -1923,6 +2140,82 @@ $('#lookup').addEventListener('submit', (event) => {
 });
 
 $('#print-btn').addEventListener('click', () => window.print());
+const printSheets = $('#print-sheets');
+if (printSheets) printSheets.addEventListener('click', () => window.print());
+
+// A company name is easier to remember than a USDOT number, and a new carrier may not have one
+// on the door yet. The results are the real records, so a click just runs the normal lookup.
+function wireNameSearch() {
+  const form = $('#name-search');
+  const results = $('#name-results');
+  if (!form || !results) return;
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const name = ($('#company-name').value || '').trim();
+    if (name.length < 3) {
+      results.hidden = false;
+      results.innerHTML = '<p class="muted small">Type at least three letters of the company name.</p>';
+      return;
+    }
+    results.hidden = false;
+    results.innerHTML = '<p class="muted small">Searching the FMCSA census…</p>';
+    try {
+      const res = await fetch('/api/search?name=' + encodeURIComponent(name));
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || 'That search did not work.');
+      const rows = body.results || [];
+      results.innerHTML = rows.length
+        ? rows
+            .map(
+              (r) => `<button class="chip name-chip" type="button" data-name-dot="${esc(r.dot)}">
+                ${esc(r.legalName)} · ${esc(r.dot)}${r.state ? ' · ' + esc(r.state) : ''}${
+                  r.powerUnits ? ' · ' + esc(r.powerUnits) + ' units' : ''
+                }</button>`,
+            )
+            .join('')
+        : '<p class="muted small">No carrier matches that name. Try fewer words, or the USDOT number.</p>';
+      results.querySelectorAll('[data-name-dot]').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          $('#dot').value = chip.dataset.nameDot;
+          results.hidden = true;
+          loadReport(chip.dataset.nameDot);
+        });
+      });
+    } catch (err) {
+      results.innerHTML = '<p class="muted small">' + esc(err.message) + '</p>';
+    }
+  });
+}
+
+// The rule set and its review date, from the same module that scores the report.
+async function loadRules() {
+  const body = $('#rules-body');
+  if (!body || body.dataset.loaded) return;
+  try {
+    const data = await fetch('/api/rules').then((r) => r.json());
+    body.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>Check</th><th>Source</th><th>Last reviewed</th></tr></thead>
+      <tbody>${(data.rules || [])
+        .map(
+          (r) => `<tr><td>${esc(r.title)}</td><td class="muted small">${esc(r.source)}</td><td>${fmtDate(r.reviewed)}</td></tr>`,
+        )
+        .join('')}</tbody></table></div>`;
+    const changes = $('#rules-changes');
+    if (changes) {
+      changes.innerHTML = (data.changes || [])
+        .map((c) => `<li><b>${fmtDate(c.date)}</b> — ${esc(c.text)}</li>`)
+        .join('');
+    }
+    const reviewed = $('#rules-reviewed');
+    if (reviewed) {
+      reviewed.textContent = 'The whole set was last read against the regulation on ' + fmtDate(data.reviewed) + '.';
+    }
+    body.dataset.loaded = '1';
+  } catch {
+    body.innerHTML = '<p class="muted">Could not read the rule set just now.</p>';
+  }
+}
 
 // Top-level views: the compliance check, the product page and the team page. The hash is the
 // source of truth, so /#about and /#about-us can be linked to directly.
@@ -1932,6 +2225,7 @@ const VIEWS = {
   aboutus: 'view-aboutus',
   account: 'view-account',
   checklists: 'view-checklists',
+  rules: 'view-rules',
 };
 const VIEW_HASH = {
   app: '#check',
@@ -1939,6 +2233,7 @@ const VIEW_HASH = {
   aboutus: '#about-us',
   account: '#account',
   checklists: '#checklists',
+  rules: '#rules',
 };
 
 function currentView() {
@@ -1946,6 +2241,7 @@ function currentView() {
   if (hash === '#about') return 'about';
   if (hash === '#about-us') return 'aboutus';
   if (hash === '#checklists') return 'checklists';
+  if (hash === '#rules') return 'rules';
   if (hash === '#account' || /^#(reset|verify|invite|login)=/.test(hash)) return 'account';
   return 'app';
 }
@@ -1961,6 +2257,7 @@ function applyRoute() {
     else link.removeAttribute('aria-current');
   });
 
+  if (view === 'rules') loadRules();
   if (window.__rigdueRouted) window.scrollTo({ top: 0, behavior: 'smooth' });
   window.__rigdueRouted = true;
 }
@@ -1993,6 +2290,7 @@ function openDeepLink() {
 wireTabs();
 wireNav();
 wireContactForm();
+wireNameSearch();
 wireAuth();
 loadAuth()
   .then(handleAuthHash)

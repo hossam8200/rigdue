@@ -428,3 +428,34 @@ export async function fetchCarrierFromFmcsa(dot, env, { safety = true } = {}) {
   // An unreachable SMS table is recorded as "no data" rather than blocking the report.
   return applySms(merged, sms || emptySms());
 }
+
+// Search the public census file by company name. A new carrier knows its name before it knows
+// its USDOT number, and a name is what is printed on the side of the truck. Free, no key.
+export async function searchCarriersByName(query) {
+  const cleaned = String(query || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9 &.'-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 40);
+  if (cleaned.length < 3) return [];
+  const where = `upper(legal_name) like '%${cleaned.replace(/'/g, "''")}%'`;
+  const url =
+    CENSUS_ENDPOINT +
+    '?$select=dot_number,legal_name,dba_name,phy_state,power_units,status_code,docket1prefix' +
+    '&$where=' +
+    encodeURIComponent(where) +
+    '&$order=power_units DESC&$limit=8';
+  const rows = await getJson(url);
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .map((row) => ({
+      dot: String(row.dot_number || '').trim(),
+      legalName: row.legal_name || row.dba_name || '',
+      dbaName: row.dba_name || null,
+      state: row.phy_state || null,
+      powerUnits: Number(row.power_units ?? 0) || 0,
+      authorityStatus: publicAuthorityStatus(row),
+    }))
+    .filter((row) => row.dot && row.legalName);
+}

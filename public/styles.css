@@ -1544,3 +1544,60 @@ input[type="email"] {
 .broker-page .small {
   font-size: 12px;
 }
+
+/* ---------- name search, parked items, filing checks, binder ---------- */
+.name-search { margin-top: 10px; }
+.name-results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 4px;
+  padding: 12px;
+  border: 1px solid var(--line, #e2ded2);
+  border-radius: 12px;
+  background: #fff;
+}
+.name-chip { text-align: left; }
+.name-results p { margin: 0; width: 100%; }
+
+.wait-tag {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #f3f0e4;
+  color: #6b5a20;
+  font-size: 0.74rem;
+  font-weight: 600;
+  max-width: 22rem;
+}
+
+.text-link.small { font-size: 0.78rem; }
+
+.filings-check { border-left: 3px solid #e0a92e; }
+.filings-check li.check-warning { color: #7a3b12; }
+.filings-check li.check-info { color: #40566b; }
+.filings-check li.check-unknown { color: #5c6672; }
+
+.report-binder-note { margin: 6px 0 0; }
+
+.binder-page .broker-sheet section { margin-top: 26px; }
+.binder-page h2 { font-size: 1.05rem; margin: 0 0 10px; }
+.binder-files { margin: 0; padding-left: 20px; font-size: 0.9rem; }
+.binder-files li { margin-bottom: 6px; }
+.driver-sheet { max-width: 640px; }
+.driver-sheet .records-actions { margin-top: 16px; }
+
+/* The hidden attribute has to win over the flex display of a panel, or every tab renders at once. */
+[hidden] { display: none !important; }
+
+/* Buttons that read as inline links: "Waiting on…", "Show them again". */
+button.text-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+button.text-link:hover { color: var(--navy); }

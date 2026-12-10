@@ -8,7 +8,7 @@
       name="description"
       content="Enter a USDOT number and see which compliance items are late, which expire in the next 90 days, and what to do about each one."
     />
-    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/styles.css?v=20261210" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312324a'/%3E%3Cpath d='M9 21V13h9l4 4v4h-3' stroke='%23e9b65a' stroke-width='2' fill='none'/%3E%3Ccircle cx='12' cy='21' r='1.8' fill='%23e9b65a'/%3E%3Ccircle cx='19' cy='21' r='1.8' fill='%23e9b65a'/%3E%3C/svg%3E" />
   </head>
   <body>
@@ -23,6 +23,8 @@
 
       <nav class="topnav" aria-label="Main">
         <button class="navlink" type="button" data-view="app" aria-current="page">Compliance check</button>
+        <a class="navlink" href="/insurance">Insurance</a>
+        <button class="navlink" type="button" data-view="rules">Rules</button>
         <button class="navlink" type="button" data-view="about">About</button>
         <button class="navlink" type="button" data-view="aboutus">About us</button>
         <button class="navlink" type="button" data-view="account" id="nav-account">Sign in</button>
@@ -48,6 +50,14 @@
             </label>
             <button type="submit" class="btn primary">Check readiness</button>
           </form>
+          <form id="name-search" class="lookup name-search" autocomplete="off">
+            <label class="field">
+              <span class="field-label">Or search by company name</span>
+              <input id="company-name" name="name" placeholder="e.g. sunrise logistics" spellcheck="false" maxlength="60" />
+            </label>
+            <button type="submit" class="btn ghost">Find the USDOT number</button>
+          </form>
+          <div class="name-results" id="name-results" hidden></div>
           <div class="chips" id="chips" aria-label="Carriers you have checked"></div>
           <p class="form-error" id="error" role="alert" hidden></p>
         </section>
@@ -66,6 +76,7 @@
           </div>
 
           <div class="card report-notice" id="report-notice" hidden></div>
+          <p class="muted small report-binder-note" id="binder-note" hidden></p>
 
           <nav class="tabs" role="tablist" aria-label="Report sections">
             <button class="tab" role="tab" data-tab="overview" aria-selected="true">Gaps</button>
@@ -87,7 +98,8 @@
 
           <div class="actions">
             <button class="btn ghost" id="print-btn">Download snapshot (PDF)</button>
-            <span class="actions-note">Prints a one-page summary you can send to a broker or insurer.</span>
+            <a class="btn ghost" id="binder-link" href="#" target="_blank" rel="noopener" hidden>Audit binder</a>
+            <span class="actions-note">The snapshot is one page for a broker. The binder adds the drivers and the proof on file.</span>
           </div>
         </section>
 
@@ -334,6 +346,49 @@
             </div>
           </section>
 
+          <section class="card account-panel account-block">
+            <div>
+              <h2>Audit binder</h2>
+              <p class="muted small">
+                One printable set: the carrier record, the open items with the next step, the driver dates and the
+                files you uploaded. Print it or save it as a PDF before an audit or a broker packet.
+              </p>
+              <div class="dash-tools">
+                <select id="binder-carrier" aria-label="Carrier for the audit binder"></select>
+                <button class="btn ghost" type="button" id="binder-open">Open the binder</button>
+              </div>
+            </div>
+            <div class="account-actions">
+              <a class="btn ghost" href="/api/account/export.json" download>Download everything (JSON)</a>
+            </div>
+          </section>
+
+          <section class="card account-panel account-block">
+            <div>
+              <h2>Password and devices</h2>
+              <p class="muted small">A new password signs out every other device. This one stays signed in.</p>
+              <form id="password-form" class="records-form">
+                <div class="form-grid">
+                  <label class="field"><span class="field-label">Current password</span>
+                    <input type="password" name="current" autocomplete="current-password" required maxlength="200" /></label>
+                  <label class="field"><span class="field-label">New password</span>
+                    <input type="password" name="next" autocomplete="new-password" minlength="8" required maxlength="200" /></label>
+                  <label class="field"><span class="field-label">Repeat the new password</span>
+                    <input type="password" name="confirm" autocomplete="new-password" minlength="8" required maxlength="200" /></label>
+                </div>
+                <div class="records-actions">
+                  <button class="btn primary" type="submit">Save the new password</button>
+                  <p class="form-error" id="password-error" hidden></p>
+                </div>
+              </form>
+            </div>
+            <div>
+              <p class="muted small" id="session-count">—</p>
+              <ul class="account-carriers" id="session-list"></ul>
+              <button class="btn ghost" type="button" id="session-revoke">Sign out the other devices</button>
+            </div>
+          </section>
+
           <section class="card account-block">
             <h2>Recent changes</h2>
             <p class="muted small">Who moved which date, newest first.</p>
@@ -400,8 +455,31 @@
         </section>
 
         <div class="actions">
-          <button class="btn primary" type="button" onclick="window.print()">Print these sheets</button>
+          <button class="btn primary" type="button" id="print-sheets">Print these sheets</button>
           <button class="btn ghost" type="button" data-go="app">Back to a carrier</button>
+        </div>
+      </div>
+
+      <div id="view-rules" hidden>
+        <section class="about-hero">
+          <p class="eyebrow">The rule set</p>
+          <h1>Every check, the rule behind it, and when we last read that rule.</h1>
+          <p class="sub">
+            A compliance tool is only as good as its dates. This page names the source of each check and the day it was
+            last checked against the regulation, plus what changed.
+          </p>
+        </section>
+        <section class="about-section">
+          <h2>Checks and sources</h2>
+          <div id="rules-body"><p class="muted">Loading the rule set…</p></div>
+        </section>
+        <section class="about-section">
+          <h2>What changed</h2>
+          <ul class="about-list" id="rules-changes"></ul>
+        </section>
+        <p class="muted small" id="rules-reviewed"></p>
+        <div class="actions">
+          <button class="btn primary" type="button" data-go="app">Check a carrier</button>
         </div>
       </div>
 
@@ -449,6 +527,16 @@
             <li><b>Files with the dates.</b> Upload the insurance certificate, medical cards and MVRs to the carrier, up to 1.4 MB each, and keep the proof beside the deadline.</li>
             <li><b>Broker status page.</b> A read-only web page with authority, insurance dates and open items that you can send to a broker, an insurer or a shipper.</li>
             <li><b>Search, sort and what changed.</b> Find a carrier by name or USDOT, sort by the next deadline, and see what moved since your last visit.</li>
+            <li><b>Search by company name.</b> A new carrier knows its name before its USDOT number, so the public census file can be searched by name and gives back the matching numbers.</li>
+            <li><b>Driver self-service link.</b> Send one driver a one-use address. They enter their own CDL, medical card, MVR and Clearinghouse dates, and can photograph the card, from a phone.</li>
+            <li><b>Driver file meter.</b> Each driver shows the four file items Rigdue can see, from 0/4 to 4/4, with the missing one named.</li>
+            <li><b>Filing check.</b> FMCSA's insurance filing, the insurer on it and the renewal date you entered are compared, and a disagreement is named before the authority pays for it.</li>
+            <li><b>Insurance page.</b> A plain-English guide to financial responsibility, with a working USDOT check of the coverage on file, the required minimum and the BOC-3 agent.</li>
+            <li><b>Rule review page.</b> Every check with its citation, the date it was last read against the regulation, and what changed. The review date is on each report.</li>
+            <li><b>Audit binder.</b> One printable set — carrier record, open items with the next step, driver dates and the proof on file — in the order an auditor asks.</li>
+            <li><b>Waiting on someone.</b> Park an item on the insurer or an agent, with a date. It stays in the list and in the score, so parking never hides a deadline.</li>
+            <li><b>Password and devices.</b> Change the password while signed in, see the signed-in devices, and sign the others out.</li>
+            <li><b>Download everything.</b> Every carrier, date, driver and file name in one JSON file, so the records are not locked in.</li>
             <li><b>Twenty-three cited checks.</b> Each item names its regulation, so nothing here is an unexplained opinion.</li>
             <li><b>Real CSA data.</b> The measured rate per BASIC, FMCSA's own alert flag, the inspections and violations behind it in plain English, and the defects written up again and again.</li>
             <li><b>Trucks and recalls.</b> The VINs from the carrier's roadside inspections, decoded, with every open NHTSA safety recall on those make, model and year trucks.</li>
@@ -634,6 +722,6 @@
       <p class="muted">Informational tool. Not legal advice. Not affiliated with or endorsed by FMCSA or DOT.</p>
     </footer>
 
-    <script src="/app.js" type="module"></script>
+    <script src="/app.js?v=20261210" type="module"></script>
   </body>
 </html>

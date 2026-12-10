@@ -155,6 +155,28 @@ const SCHEMA = [
     sent_at TEXT NOT NULL,
     PRIMARY KEY (user_id, dot, item_key, milestone)
   )`,
+  // A one-use link a carrier sends to a driver, so the driver enters their own dates from a
+  // phone. Only the hash of the token is stored, and it stops working after it is used.
+  `CREATE TABLE IF NOT EXISTS driver_links (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    dot TEXT NOT NULL,
+    driver_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT
+  )`,
+  // An item that is parked on somebody else, with a date. It stays in the score on purpose:
+  // a parked item is not a closed item.
+  `CREATE TABLE IF NOT EXISTS waits (
+    user_id INTEGER NOT NULL,
+    dot TEXT NOT NULL,
+    item_key TEXT NOT NULL,
+    until TEXT,
+    note TEXT,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, dot, item_key)
+  )`,
   // The last report an account saw, so the next visit can say what moved since.
   `CREATE TABLE IF NOT EXISTS visits (
     user_id INTEGER NOT NULL,
@@ -319,6 +341,8 @@ function memoryStore() {
   const documents = [];
   const reminders = new Set();
   const visits = new Map();
+  const driverLinks = new Map();
+  const waits = new Map();
   let nextUserId = 1;
   let nextDocId = 1;
   let nextDriverId = 1;
@@ -402,7 +426,7 @@ function memoryStore() {
       return user ? { id: user.id, email: user.email, createdAt: user.createdAt } : null;
     },
     async createSession(tokenHash, userId, expiresAt) {
-      sessions.set(tokenHash, { userId, expiresAt });
+      sessions.set(tokenHash, { userId, expiresAt, createdAt: new Date().toISOString() });
     },
     async getSessionUser(tokenHash) {
       const session = sessions.get(tokenHash);
@@ -629,6 +653,75 @@ function memoryStore() {
         gaps: JSON.stringify(gaps || []),
       });
       return true;
+    },
+    async setDriverLink(tokenHashValue, { userId, dot, driverId }, expiresAt) {
+      driverLinks.set(tokenHashValue, {
+        userId,
+        dot: String(dot),
+        driverId: String(driverId),
+        createdAt: new Date().toISOString(),
+        expiresAt,
+        usedAt: null,
+      });
+      return true;
+    },
+    async getDriverLink(tokenHashValue) {
+      const row = driverLinks.get(tokenHashValue);
+      if (!row) return null;
+      if (Date.parse(row.expiresAt) < Date.now()) return null;
+      return { ...row };
+    },
+    async markDriverLinkUsed(tokenHashValue) {
+      const row = driverLinks.get(tokenHashValue);
+      if (!row) return false;
+      row.usedAt = new Date().toISOString();
+      return true;
+    },
+    async getDriver(dot, id) {
+      const list = drivers.get(String(dot)) || [];
+      const row = list.find((d) => String(d.id) === String(id));
+      return row ? normalizeDriver(row) : null;
+    },
+    async setDriverDates(dot, id, fields) {
+      const list = drivers.get(String(dot)) || [];
+      const row = list.find((d) => String(d.id) === String(id));
+      if (!row) return null;
+      Object.assign(row, pick(fields, DRIVER_DATE_FIELDS));
+      return normalizeDriver(row);
+    },
+    async setWait(userId, dot, key, { until = null, note = null } = {}) {
+      const map = waits.get(userId) || new Map();
+      map.set(String(dot) + '|' + String(key), { until, note, createdAt: new Date().toISOString() });
+      waits.set(userId, map);
+      return true;
+    },
+    async clearWait(userId, dot, key) {
+      const map = waits.get(userId);
+      if (!map) return false;
+      return map.delete(String(dot) + '|' + String(key));
+    },
+    async listWaits(userId, dot) {
+      const map = waits.get(userId) || new Map();
+      const prefix = String(dot) + '|';
+      return [...map.entries()]
+        .filter(([k]) => k.startsWith(prefix))
+        .map(([k, value]) => ({ key: k.slice(prefix.length), until: value.until, note: value.note }));
+    },
+    async listSessions(userId) {
+      return [...sessions.entries()]
+        .filter(([, session]) => session.userId === userId)
+        .map(([, session]) => ({ createdAt: session.createdAt || null, expiresAt: session.expiresAt }))
+        .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    },
+    async deleteOtherSessions(userId, keepHash) {
+      let removed = 0;
+      for (const [key, session] of sessions) {
+        if (session.userId === userId && key !== keepHash) {
+          sessions.delete(key);
+          removed += 1;
+        }
+      }
+      return removed;
     },
     async listDigestUsers() {
       return users
@@ -1061,6 +1154,85 @@ function d1Store(db) {
         .bind(userId, String(dot), new Date().toISOString(), score, JSON.stringify(gaps || []))
         .run();
       return true;
+    },
+    async setDriverLink(tokenHashValue, { userId, dot, driverId }, expiresAt) {
+      await db
+        .prepare('INSERT INTO driver_links (token_hash, user_id, dot, driver_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(tokenHashValue, userId, String(dot), String(driverId), new Date().toISOString(), expiresAt)
+        .run();
+      return true;
+    },
+    async getDriverLink(tokenHashValue) {
+      const row = await db
+        .prepare('SELECT user_id, dot, driver_id, created_at, expires_at, used_at FROM driver_links WHERE token_hash = ?')
+        .bind(tokenHashValue)
+        .first();
+      if (!row) return null;
+      if (Date.parse(row.expires_at) < Date.now()) return null;
+      return {
+        userId: row.user_id,
+        dot: row.dot,
+        driverId: row.driver_id,
+        createdAt: row.created_at,
+        expiresAt: row.expires_at,
+        usedAt: row.used_at,
+      };
+    },
+    async markDriverLinkUsed(tokenHashValue) {
+      await db.prepare('UPDATE driver_links SET used_at = ? WHERE token_hash = ?').bind(new Date().toISOString(), tokenHashValue).run();
+      return true;
+    },
+    async getDriver(dot, id) {
+      const row = await db
+        .prepare('SELECT id, name, cdl_expiry, med_card_expiry, mvr_date, clearinghouse_query_date FROM drivers WHERE dot = ? AND id = ?')
+        .bind(String(dot), String(id))
+        .first();
+      return row ? normalizeDriver(row) : null;
+    },
+    async setDriverDates(dot, id, fields) {
+      const values = pick(fields, DRIVER_DATE_FIELDS);
+      const keys = Object.keys(values);
+      if (!keys.length) return null;
+      await db
+        .prepare(`UPDATE drivers SET ${keys.map((k) => k + ' = ?').join(', ')} WHERE dot = ? AND id = ?`)
+        .bind(...keys.map((k) => values[k] ?? null), String(dot), String(id))
+        .run();
+      return this.getDriver(dot, id);
+    },
+    async setWait(userId, dot, key, { until = null, note = null } = {}) {
+      await db
+        .prepare('INSERT OR REPLACE INTO waits (user_id, dot, item_key, until, note, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(userId, String(dot), String(key), until || null, note || null, new Date().toISOString())
+        .run();
+      return true;
+    },
+    async clearWait(userId, dot, key) {
+      const result = await db
+        .prepare('DELETE FROM waits WHERE user_id = ? AND dot = ? AND item_key = ?')
+        .bind(userId, String(dot), String(key))
+        .run();
+      return Boolean(result.meta && result.meta.changes);
+    },
+    async listWaits(userId, dot) {
+      const { results } = await db
+        .prepare('SELECT item_key, until, note FROM waits WHERE user_id = ? AND dot = ?')
+        .bind(userId, String(dot))
+        .all();
+      return (results || []).map((row) => ({ key: row.item_key, until: row.until, note: row.note }));
+    },
+    async listSessions(userId) {
+      const { results } = await db
+        .prepare('SELECT created_at, expires_at FROM sessions WHERE user_id = ? ORDER BY created_at DESC')
+        .bind(userId)
+        .all();
+      return (results || []).map((row) => ({ createdAt: row.created_at, expiresAt: row.expires_at }));
+    },
+    async deleteOtherSessions(userId, keepHash) {
+      const result = await db
+        .prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?')
+        .bind(userId, String(keepHash))
+        .run();
+      return (result.meta && result.meta.changes) || 0;
     },
     async listDigestUsers() {
       const { results } = await db

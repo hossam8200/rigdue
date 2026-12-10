@@ -45,7 +45,17 @@ The deployed hostname still carries the project's first working title, *truckfil
 - **Files** — upload the insurance certificate, medical cards or MVRs to a carrier (up to 1.4 MB each) and keep the proof beside the date.
 - **Broker status page** — a read-only `/b/<token>` page with authority, insurance dates and open items, for a broker, insurer or shipper.
 - **Passwordless sign-in** — a one-use email link, valid 15 minutes, instead of a password.
-- **Search, sort and what changed** — find a carrier by name or USDOT, sort by the next deadline, and read what moved since your last visit.
+- **Search, sort and what changed** — find a saved carrier by name or USDOT, sort by the next deadline, and read what moved since your last visit.
+- **Company-name lookup** — a new carrier often knows its name before its USDOT number. `/api/search?name=` reads the public census file and returns the matching USDOT numbers.
+- **Driver self-service link** — the office makes a one-use, 7-day `/d/<token>` link for one driver. The driver enters their own CDL, medical card, MVR and Clearinghouse dates and can photograph the card; the file lands in the carrier's file list.
+- **Driver file meter** — per driver, the four items Rigdue can see (CDL, medical card, MVR, Clearinghouse) as 0/4 to 4/4, with what is missing named.
+- **Filing check against your records** — the FMCSA MOTUS filing, the insurer on it and the renewal date you entered are compared, and a disagreement is named before it costs the authority.
+- **Insurance page** — `/insurance` explains financial responsibility in plain English with a working USDOT check of the filing on file, the required minimum, the insurer, the BOC-3 agent and the authority date.
+- **Rule review page** — `/api/rules` and `#rules` list every check, its citation, the date it was last read against the regulation, and what changed. The same date is on each report.
+- **Audit binder** — a printable `/api/carrier/<dot>/binder` set: carrier record, open items with the next step, driver dates and the files on hand, in the order an auditor asks.
+- **Waiting on someone** — park an item on the insurer, an agent or a state, with a date and a note. It stays in the list and in the score, because a parked item is not a closed one.
+- **Password and devices** — change the password while signed in (it signs out the other devices), list the signed-in devices and sign them out from one place.
+- **Account export** — every carrier, entered date, driver and file name in one JSON file.
 - **Severity-ranked gaps** — what is wrong, why it costs money, and what to do, each with its regulatory source.
 - **Twelve-month calendar** — every dated obligation for the next year, in the order it will hit.
 - **Your records** — the dates FMCSA never publishes (insurance expiry, UCR and IRP years, BOC-3, authority grant) plus CDL, medical card, MVR and Clearinghouse dates per driver. Entering them turns the gap list into a real expiry calendar and lifts the score cap.

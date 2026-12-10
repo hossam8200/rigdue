@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Insurance filings and your authority — Rigdue</title>
+    <meta
+      name="description"
+      content="Check the liability insurance FMCSA has on file for any USDOT number, see the amount required for that authority, and get a warning before the certificate lapses."
+    />
+    <link rel="stylesheet" href="/styles.css?v=20261210" />
+    <link rel="stylesheet" href="/insurance.css?v=20261210" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312324a'/%3E%3Cpath d='M9 21V13h9l4 4v4h-3' stroke='%23e9b65a' stroke-width='2' fill='none'/%3E%3Ccircle cx='12' cy='21' r='1.8' fill='%23e9b65a'/%3E%3Ccircle cx='19' cy='21' r='1.8' fill='%23e9b65a'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body class="ins">
+    <header class="ins-nav">
+      <a class="ins-brand" href="/">
+        <span class="ins-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="26" height="26">
+            <rect width="32" height="32" rx="7" fill="#12324a" />
+            <path d="M9 21V13h9l4 4v4h-3" stroke="#e9b65a" stroke-width="2" fill="none" />
+            <circle cx="12" cy="21" r="1.8" fill="#e9b65a" />
+            <circle cx="19" cy="21" r="1.8" fill="#e9b65a" />
+          </svg>
+        </span>
+        Rigdue
+      </a>
+      <nav class="ins-links" aria-label="Main">
+        <a href="/">Compliance check</a>
+        <a href="/insurance" aria-current="page">Insurance</a>
+        <a href="/#rules">Rules</a>
+        <a href="/#account">Sign in</a>
+      </nav>
+      <a class="ins-btn ins-btn-small" href="/#check">Check a carrier</a>
+    </header>
+
+    <main class="ins-main">
+      <section class="ins-hero">
+        <div class="ins-hero-copy">
+          <p class="ins-eyebrow">Financial responsibility, 49 CFR 387</p>
+          <h1>Your authority lives on a certificate.</h1>
+          <p class="ins-sub">
+            FMCSA suspends operating authority when the liability filing lapses. It is the most common way a healthy
+            carrier stops being able to dispatch — and it usually happens on a date nobody put on the calendar.
+          </p>
+
+          <form id="ins-form" class="ins-form" autocomplete="off">
+            <label class="ins-field">
+              <span>USDOT number</span>
+              <input id="ins-dot" name="dot" inputmode="numeric" placeholder="e.g. 264184" spellcheck="false" />
+            </label>
+            <button type="submit" class="ins-btn">Check the filing</button>
+          </form>
+          <p class="ins-note">Free, no account, no card. It reads the public FMCSA filing, not a quote.</p>
+          <p class="ins-error" id="ins-error" role="alert" hidden></p>
+        </div>
+
+        <aside class="ins-card" aria-label="FMCSA filing">
+          <div class="ins-card-head">
+            <div>
+              <p class="ins-card-label">FMCSA filing</p>
+              <h2 id="ins-card-name">Any USDOT number</h2>
+            </div>
+            <span class="ins-status" id="ins-card-status">Waiting</span>
+          </div>
+
+          <dl class="ins-rows" id="ins-rows">
+            <div><dt>Liability on file</dt><dd id="ins-coverage">—</dd></div>
+            <div><dt>Required for this authority</dt><dd id="ins-required">—</dd></div>
+            <div><dt>Insurer</dt><dd id="ins-insurer">—</dd></div>
+            <div><dt>Authority</dt><dd id="ins-authority">—</dd></div>
+            <div><dt>BOC-3 agent</dt><dd id="ins-boc3">—</dd></div>
+            <div><dt>Renewal date you entered</dt><dd id="ins-expiry">not confirmed</dd></div>
+          </dl>
+
+          <p class="ins-card-foot" id="ins-foot">
+            Enter a USDOT number to read the filing FMCSA publishes for that carrier.
+          </p>
+          <a class="ins-btn ins-btn-ghost" id="ins-open" href="#check" hidden>Open the full report</a>
+        </aside>
+      </section>
+
+      <section class="ins-stats" aria-label="The numbers that matter">
+        <article>
+          <p class="ins-stat">$750,000</p>
+          <p class="ins-stat-label">The liability minimum for ordinary for-hire freight. Hazardous and oil loads go higher.</p>
+        </article>
+        <article>
+          <p class="ins-stat">30 days</p>
+          <p class="ins-stat-label">The notice an insurer normally gives FMCSA before it cancels a certificate.</p>
+        </article>
+        <article>
+          <p class="ins-stat">1 filing</p>
+          <p class="ins-stat-label">What stands between an active authority and a suspension order.</p>
+        </article>
+      </section>
+
+      <section class="ins-section">
+        <h2>Why a filing fails without anyone noticing</h2>
+        <div class="ins-grid">
+          <article class="ins-tile">
+            <h3>The renewal moved</h3>
+            <p>
+              The insurer changes the policy period, or the agent sends the certificate to an old address. The old
+              filing expires on its own date and nothing on the truck changes.
+            </p>
+          </article>
+          <article class="ins-tile">
+            <h3>The payment cleared late</h3>
+            <p>
+              A missed instalment can cancel the policy, and the insurer then files a cancellation with FMCSA. The
+              carrier finds out at a scale or from a broker.
+            </p>
+          </article>
+          <article class="ins-tile">
+            <h3>The record was never updated</h3>
+            <p>
+              A new carrier buys insurance before the authority is granted, and the filing is never matched to the
+              docket. FMCSA shows no coverage while the carrier pays every month.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="ins-section ins-split">
+        <div>
+          <h2>What the check reads</h2>
+          <p class="ins-lead">
+            FMCSA moved filings to MOTUS in 2026 and publishes the record there. Rigdue reads it for your USDOT
+            number and puts it next to the dates you keep.
+          </p>
+          <ul class="ins-list">
+            <li><b>The amount on file</b> and the amount the authority requires, side by side.</li>
+            <li><b>The insurer named on the filing</b>, so a mismatch with your own record shows up.</li>
+            <li><b>The BOC-3 process agent</b>, which is the other filing that can suspend an authority.</li>
+            <li><b>The authority date</b>, because a filing can exist before the authority does.</li>
+            <li><b>Your renewal date</b>, once you enter it, with warnings at 90, 30 and 7 days.</li>
+          </ul>
+        </div>
+        <div class="ins-flow">
+          <h3>How it runs</h3>
+          <ol>
+            <li><span>1</span> Enter the USDOT number.</li>
+            <li><span>2</span> Read the public filing.</li>
+            <li><span>3</span> Compare it with your certificate.</li>
+            <li><span>4</span> Keep the renewal on a calendar that emails you.</li>
+          </ol>
+          <p class="ins-note">
+            Rigdue does not sell insurance, bind coverage or file anything for you. It tells you what is due, and what
+            to ask your agent for.
+          </p>
+        </div>
+      </section>
+
+      <section class="ins-section">
+        <h2>Questions carriers ask</h2>
+        <div class="ins-faq">
+          <details>
+            <summary>Does Rigdue sell or quote insurance?</summary>
+            <p>
+              No. Rigdue is not an insurer, an agency or a broker, and it takes no commission. The page reads the
+              public FMCSA record and your own dates.
+            </p>
+          </details>
+          <details>
+            <summary>Is the minimum the same for every carrier?</summary>
+            <p>
+              No. It depends on what you haul: $750,000 for general freight, $1,000,000 for many hazardous and oil
+              loads, and $5,000,000 for the highest-risk hazardous substances. The report shows the amount FMCSA
+              requires for your authority.
+            </p>
+          </details>
+          <details>
+            <summary>What happens when the filing lapses?</summary>
+            <p>
+              FMCSA can suspend or revoke the operating authority, and the carrier cannot legally dispatch. A broker
+              or shipper that checks the record sees it too.
+            </p>
+          </details>
+          <details>
+            <summary>Do you store policy numbers?</summary>
+            <p>
+              No. Rigdue keeps the renewal date, the insurer name and, if you upload it, the certificate itself. No
+              policy numbers, no bank details, no driver licence numbers.
+            </p>
+          </details>
+          <details>
+            <summary>How do I get a warning before it expires?</summary>
+            <p>
+              Make an account, check the carrier, then enter the renewal date under <b>Your records</b>. Rigdue emails
+              you at 90, 30 and 7 days, and the date also lands in your calendar feed.
+            </p>
+          </details>
+        </div>
+      </section>
+
+      <section class="ins-cta">
+        <div>
+          <h2>Check one carrier now.</h2>
+          <p>It takes one number and about two seconds. No account needed to read the record.</p>
+        </div>
+        <div class="ins-cta-actions">
+          <a class="ins-btn" href="/#check">Run a compliance check</a>
+          <a class="ins-btn ins-btn-ghost" href="/#account">Keep my dates</a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="ins-footer">
+      <p>
+        Sources: FMCSA MOTUS registration filings, the FMCSA public census file and SAFER; 49 CFR Part 387. Fees and
+        dates reflect the 2026 schedule.
+      </p>
+      <p class="ins-note">
+        Informational tool. Not legal advice, and not an insurance quote. Not affiliated with or endorsed by FMCSA or
+        the U.S. Department of Transportation.
+      </p>
+    </footer>
+
+    <script src="/insurance.js?v=20261210" type="module"></script>
+  </body>
+</html>

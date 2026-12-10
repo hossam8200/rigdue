@@ -1,7 +1,7 @@
 import { getStore } from './store.js';
-import { applyDone, buildReport } from './rules.js';
-import { buildBrokerPage, buildCalendar, buildDigest, buildReminder } from './calendar.js';
-import { fetchCarrierFromFmcsa } from './fmcsa.js';
+import { REVIEWED, RULE_CHANGES, RULE_REVIEWS, applyDone, buildReport } from './rules.js';
+import { buildBinder, buildBrokerPage, buildCalendar, buildDigest, buildDriverPage, buildReminder } from './calendar.js';
+import { fetchCarrierFromFmcsa, searchCarriersByName } from './fmcsa.js';
 import { fetchDieselPrice } from './fuel.js';
 import { buildEquipment, lookupVin, VIN_RE } from './equipment.js';
 import { fetchSms } from './sms.js';
@@ -31,6 +31,59 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
+}
+
+function html(body, status = 200) {
+  return new Response(body, {
+    status,
+    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' },
+  });
+}
+
+// Headers on every response. The content policy keeps a stolen file from running script in the
+// site's name, and it allows the one thing the pages need: stylesheets from this origin.
+const SECURITY_HEADERS = {
+  'content-security-policy':
+    "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'",
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'x-frame-options': 'DENY',
+  'permissions-policy': 'geolocation=(), microphone=(), camera=()',
+};
+
+function harden(response) {
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) if (!headers.has(name)) headers.set(name, value);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+// A cookie-authenticated write must come from this site. Browsers send Origin on every POST, so a
+// missing header is a script or curl, not a page on another domain.
+function crossOrigin(request) {
+  if (request.method === 'GET' || request.method === 'HEAD') return false;
+  const origin = request.headers.get('origin');
+  if (!origin) return false;
+  const target = new URL(request.url);
+  let host = target.host;
+  // A local dev proxy rewrites Host, so the public host it forwards is the one the page used.
+  // Only a loopback or private address can be behind that proxy; a real request is judged on
+  // its own Host header.
+  const forwarded = request.headers.get('x-forwarded-host');
+  if (forwarded && /^(localhost$|127\.|10\.|192\.168\.|::1$)/.test(target.hostname)) host = forwarded;
+  try {
+    return new URL(origin).host !== host;
+  } catch {
+    return true;
+  }
+}
+
+function toBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    text += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(text);
 }
 
 // A response that also starts or ends a session.
@@ -201,6 +254,19 @@ async function loadCarrier(store, dot, env) {
 async function reportFor(store, record, user, track = true) {
   const done = user ? await store.listDone(user.id, record.carrier.dot) : [];
   const report = shapeReport(record, done);
+  // Items parked on somebody else stay in the list and in the score. Only the note changes.
+  if (user && store.listWaits) {
+    try {
+      const waits = await store.listWaits(user.id, record.carrier.dot);
+      if (waits.length) {
+        const byKey = new Map(waits.map((wait) => [wait.key, wait]));
+        for (const gap of report.gaps) if (byKey.has(gap.key)) gap.wait = byKey.get(gap.key);
+        report.waits = waits;
+      }
+    } catch (error) {
+      console.error('Could not read parked items:', error && error.message);
+    }
+  }
   if (user && track && store.getVisit) {
     try {
       const visit = await store.getVisit(user.id, record.carrier.dot);
@@ -747,6 +813,8 @@ async function handleAuth(request, env, path) {
 async function handleApi(request, env, url) {
   const path = url.pathname.replace(/\/+$/, '');
 
+  if (crossOrigin(request)) return json({ error: 'That request came from another site.' }, 403);
+
   if (path === '/api/health') {
     const store = await getStore(env);
     return json({
@@ -772,6 +840,78 @@ async function handleApi(request, env, url) {
   if (path === '/api/contact') return handleContact(request, env);
 
   if (path.startsWith('/api/auth/')) return handleAuth(request, env, path);
+
+  // The rule set and its review date. Public on purpose: a carrier should be able to see what
+  // each check rests on without an account.
+  if (path === '/api/rules' && request.method === 'GET') {
+    return json({ reviewed: REVIEWED, rules: RULE_REVIEWS, changes: RULE_CHANGES });
+  }
+
+  // A company name in, the matching USDOT numbers out, from the free public census file.
+  if (path === '/api/search' && request.method === 'GET') {
+    const name = String(url.searchParams.get('name') || '').trim();
+    if (name.length < 3) return json({ error: 'Type at least three letters of the company name.' }, 400);
+    return json({ query: name, results: await searchCarriersByName(name) });
+  }
+
+  if (path === '/api/account/password' || path === '/api/account/sessions' || path === '/api/account/export.json') {
+    const store = await getStore(env);
+    const user = await currentUser(request, store);
+    if (!user) return json({ error: 'Sign in first.' }, 401);
+
+    if (path === '/api/account/password') {
+      if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+      const body = await readJson(request);
+      const current = String((body && body.current) || '');
+      const next = String((body && body.next) || '');
+      if (next.length < 8) return json({ error: 'Use a password of at least 8 characters.' }, 400);
+      if (next.length > 200) return json({ error: 'That password is too long.' }, 400);
+      const full = await store.getUserByEmail(user.email);
+      if (!full || !(await verifyPassword(current, full.passwordHash))) {
+        return json({ error: 'That current password is not right.' }, 401);
+      }
+      await store.updatePassword(user.id, await hashPassword(next));
+      // The device making the change stays signed in; every other device is signed out.
+      const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
+      if (token) await store.deleteOtherSessions(user.id, await tokenHash(token));
+      await store.saveChange({ userId: user.id, dot: 'account', field: 'password_changed', oldValue: null, newValue: null });
+      return json({ ok: true });
+    }
+
+    if (path === '/api/account/sessions') {
+      const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
+      if (request.method === 'POST') {
+        const removed = token ? await store.deleteOtherSessions(user.id, await tokenHash(token)) : 0;
+        return json({ ok: true, removed });
+      }
+      return json({ sessions: await store.listSessions(user.id) });
+    }
+
+    // Everything this account holds, in one file: carriers, entered dates, drivers and the file
+    // names. It is the carrier's data, so it has to be able to leave.
+    const carriers = [];
+    for (const link of await store.listUserCarriers(user.id)) {
+      const record = await store.getCarrier(link.dot);
+      if (!record) continue;
+      carriers.push({
+        dot: link.dot,
+        role: link.role || 'editor',
+        profile: record.profile,
+        drivers: record.drivers,
+        report: shapeReport(record, await store.listDone(user.id, link.dot)),
+        documents: await store.listDocuments(user.id, link.dot),
+      });
+    }
+    return new Response(
+      JSON.stringify({ account: user.email, exportedAt: new Date().toISOString(), carriers }, null, 2),
+      {
+        headers: {
+          ...JSON_HEADERS,
+          'content-disposition': `attachment; filename="rigdue-account-${new Date().toISOString().slice(0, 10)}.json"`,
+        },
+      },
+    );
+  }
 
   // Everything a signed-in account owns or reads: dashboard, calendar, exports, ticks, team.
   if (path === '/api/dashboard' || path === '/api/team' || path === '/api/team/invite' || path === '/api/team/accept' || path === '/api/team/remove' || path === '/api/account/calendar' || path === '/api/account/digest' || path === '/api/account/changes' || path === '/api/account/share' || path === '/api/account/test-email' || path === '/api/digest/preview') {
@@ -1019,6 +1159,143 @@ async function handleApi(request, env, url) {
     return json({ error: 'Method not allowed' }, 405);
   }
 
+  // The printable audit binder: the record, the open items, the drivers and the proof, in one set
+  // of pages the carrier can hand over.
+  const binderMatch = path.match(/^\/api\/carrier\/([^/]+)\/binder$/);
+  if (binderMatch && request.method === 'GET') {
+    const dot = digitsOnly(decodeURIComponent(binderMatch[1]));
+    if (!dot) return json({ error: 'Enter a USDOT number (digits only).' }, 400);
+    const store = await getStore(env);
+    const user = await currentUser(request, store);
+    if (!user) return json({ error: 'Sign in to build a binder.' }, 401);
+    if (!(await store.hasUserCarrier(user.id, dot))) return json({ error: 'Check this carrier while signed in first.' }, 403);
+    const record = await store.getCarrier(dot);
+    if (!record) return json({ error: 'No record found for USDOT ' + dot }, 404);
+    const report = await reportFor(store, record, user, false);
+    return html(buildBinder(report, { origin: url.origin, documents: await store.listDocuments(user.id, dot) }));
+  }
+
+  // A link for one driver, so the driver types their own dates instead of the office guessing.
+  const driverLinkMatch = path.match(/^\/api\/carrier\/([^/]+)\/drivers\/(\d+)\/link$/);
+  if (driverLinkMatch && request.method === 'POST') {
+    const dot = digitsOnly(decodeURIComponent(driverLinkMatch[1]));
+    if (!dot) return json({ error: 'Enter a USDOT number (digits only).' }, 400);
+    const store = await getStore(env);
+    const user = await currentUser(request, store);
+    if (!user) return json({ error: 'Sign in first.' }, 401);
+    const link = await store.getCarrierLink(user.id, dot);
+    if (!link) return json({ error: 'Check this carrier while signed in first.' }, 403);
+    if (link.role === 'viewer') return json({ error: 'Your account can read this carrier but not change it.' }, 403);
+    const driver = await store.getDriver(dot, driverLinkMatch[2]);
+    if (!driver) return json({ error: 'No driver with that number on this carrier.' }, 404);
+    const token = newSessionToken();
+    await store.setDriverLink(
+      await tokenHash(token),
+      { userId: user.id, dot, driverId: driverLinkMatch[2] },
+      new Date(Date.now() + 7 * 86400000).toISOString(),
+    );
+    return json({ url: `${url.origin}/d/${token}`, days: 7, driver: driver.name });
+  }
+
+  // The driver's own form, opened from the link. No account: the token is the key, it is tied to
+  // one driver of one carrier, and it stops after it is used once.
+  const driverTokenMatch = path.match(/^\/api\/driver-link\/([A-Za-z0-9_-]+)$/);
+  if (driverTokenMatch) {
+    if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+    const hash = await tokenHash(driverTokenMatch[1]);
+    const store = await getStore(env);
+    const link = await store.getDriverLink(hash);
+    const record = link ? await store.getCarrier(link.dot) : null;
+    const driver = link ? await store.getDriver(link.dot, link.driverId) : null;
+    if (!link || !record || !driver || link.usedAt) return html(buildDriverPage(driverTokenMatch[1]), 410);
+
+    let form = null;
+    try {
+      form = await request.formData();
+    } catch {
+      form = null;
+    }
+    if (!form) return html(buildDriverPage(driverTokenMatch[1], { driver, carrier: record.carrier, error: 'Send the form again.' }), 400);
+
+    const fields = {};
+    const invalid = [];
+    for (const [key, column] of DRIVER_DATE_INPUTS) {
+      const raw = form.get(key);
+      if (raw === null || typeof raw !== 'string') continue;
+      if (!raw.trim()) {
+        fields[column] = null;
+        continue;
+      }
+      const value = isoDay(raw);
+      if (value === undefined) invalid.push(key);
+      else fields[column] = value;
+    }
+    if (invalid.length) {
+      return html(buildDriverPage(driverTokenMatch[1], { driver, carrier: record.carrier, error: 'One of those dates is not valid. Use the date picker.' }), 400);
+    }
+
+    const updated = Object.keys(fields).length ? await store.setDriverDates(link.dot, link.driverId, fields) : driver;
+
+    const file = form.get('file');
+    if (file && typeof file !== 'string' && file.size) {
+      if (file.size > 1400000) {
+        return html(buildDriverPage(driverTokenMatch[1], { driver: updated || driver, carrier: record.carrier, error: 'That file is over 1.4 MB. Send a smaller photo.' }), 413);
+      }
+      const existing = await store.listDocuments(link.userId, link.dot);
+      if (existing.length < 20) {
+        const name = 'Driver file: ' + (driver.name || 'driver');
+        await store.addDocument({
+          userId: link.userId,
+          dot: link.dot,
+          name,
+          mime: file.type || 'application/octet-stream',
+          size: file.size,
+          data: toBase64(await file.arrayBuffer()),
+        });
+        await store.saveChange({ userId: link.userId, dot: link.dot, field: 'document_added', oldValue: null, newValue: name });
+      }
+    }
+
+    await store.markDriverLinkUsed(hash);
+    await store.saveChange({
+      userId: link.userId,
+      dot: link.dot,
+      field: 'driver_dates_entered_by_driver',
+      oldValue: driver.name,
+      newValue: Object.keys(fields).join(', ') || 'no date changed',
+    });
+    return html(buildDriverPage(driverTokenMatch[1], { driver: updated || driver, carrier: record.carrier, saved: true }));
+  }
+
+  // Park an item on a person or a company, with a date. It stays in the score: a parked item is
+  // not a closed item, and the score has to keep saying so.
+  const waitMatch = path.match(/^\/api\/carrier\/([^/]+)\/wait\/([A-Za-z0-9_]+)$/);
+  if (waitMatch && (request.method === 'PUT' || request.method === 'DELETE')) {
+    const dot = digitsOnly(decodeURIComponent(waitMatch[1]));
+    if (!dot) return json({ error: 'Enter a USDOT number (digits only).' }, 400);
+    const store = await getStore(env);
+    const user = await currentUser(request, store);
+    if (!user) return json({ error: 'Sign in to park an item.' }, 401);
+    const link = await store.getCarrierLink(user.id, dot);
+    if (!link) return json({ error: 'Check this carrier while signed in first.' }, 403);
+    if (link.role === 'viewer') return json({ error: 'Your account can read this carrier but not change it.' }, 403);
+    const key = waitMatch[2];
+    if (request.method === 'DELETE') {
+      await store.clearWait(user.id, dot, key);
+    } else {
+      const body = await readJson(request);
+      if (!body) return json({ error: 'Send a JSON body with who and until when.' }, 400);
+      const note = textValue(body.note, 120);
+      if (!note) return json({ error: 'Say who or what you are waiting on.' }, 400);
+      const until = isoDay(body.until);
+      if (until === undefined) return json({ error: 'The date must look like 2027-03-01.' }, 400);
+      await store.setWait(user.id, dot, key, { until: until || null, note });
+    }
+    const record = await store.getCarrier(dot);
+    if (!record) return json({ error: 'No record found for USDOT ' + dot }, 404);
+    return json(await reportFor(store, record, user, false));
+  }
+
   if (path === '/api/carriers' && request.method === 'GET') {
     const store = await getStore(env);
     const user = await currentUser(request, store);
@@ -1213,7 +1490,12 @@ export default {
   },
 
   async fetch(request, env) {
-    const url = new URL(request.url);
+    return harden(await handleRequest(request, env));
+  },
+};
+
+async function handleRequest(request, env) {
+  const url = new URL(request.url);
 
     // The broker page: a link the carrier publishes. It reads without a cookie, and the token is
     // the only key, so the owner can revoke it by making a new one.
@@ -1247,11 +1529,27 @@ export default {
       }
     }
 
-    const asset = await env.ASSETS.fetch(request);
-    if (asset.status === 404 && request.method === 'GET') {
-      const fallback = await env.ASSETS.fetch(new Request(new URL('/', url.origin), request));
-      if (fallback.status === 200) return fallback;
-    }
-    return asset;
-  },
-};
+  // The insurance landing page. The file is static; this makes the short address work.
+  if ((url.pathname === '/insurance' || url.pathname === '/insurance/') && request.method === 'GET') {
+    return env.ASSETS.fetch(new Request(new URL('/insurance.html', url.origin), request));
+  }
+
+  // A driver opening the link from a phone. The token is the only key, and a GET never writes.
+  const driverPageMatch = url.pathname.match(/^\/d\/([A-Za-z0-9_-]+)$/);
+  if (driverPageMatch && request.method === 'GET') {
+    const store = await getStore(env);
+    const hash = await tokenHash(driverPageMatch[1]);
+    const link = await store.getDriverLink(hash);
+    const record = link ? await store.getCarrier(link.dot) : null;
+    const driver = link ? await store.getDriver(link.dot, link.driverId) : null;
+    if (!link || !record || !driver || link.usedAt) return html(buildDriverPage(driverPageMatch[1]), 410);
+    return html(buildDriverPage(driverPageMatch[1], { driver, carrier: record.carrier }));
+  }
+
+  const asset = await env.ASSETS.fetch(request);
+  if (asset.status === 404 && request.method === 'GET') {
+    const fallback = await env.ASSETS.fetch(new Request(new URL('/', url.origin), request));
+    if (fallback.status === 200) return fallback;
+  }
+  return asset;
+}

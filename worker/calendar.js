@@ -160,7 +160,7 @@ export function buildReminder(entries, band, origin) {
   };
 }
 
-function htmlEscape(value) {
+export function htmlEscape(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
@@ -197,7 +197,7 @@ export function buildBrokerPage(report, { origin = '', at = new Date().toISOStri
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <title>${htmlEscape(report.carrier.legalName)} — compliance status</title>
-<link rel="stylesheet" href="/styles.css" />
+<link rel="stylesheet" href="/styles.css?v=20261210" />
 </head>
 <body class="broker-page">
 <main class="broker-sheet">
@@ -213,6 +213,164 @@ export function buildBrokerPage(report, { origin = '', at = new Date().toISOStri
   <h2>Open compliance items</h2>
   ${gaps ? `<table class="broker-table"><thead><tr><th>Severity</th><th>Item</th><th>Due</th></tr></thead><tbody>${gaps}</tbody></table>` : '<p>No open items in the current rule set.</p>'}
   <p class="muted small">This page is published by the carrier from Rigdue. It shows FMCSA public data and the dates the carrier entered. It is not legal advice, and it is not an FMCSA or DOT endorsement. ${htmlEscape(origin)}</p>
+</main>
+</body>
+</html>`;
+}
+
+// The audit binder: one printable page set that puts the dates, the open items and the uploaded
+// proof in the order an auditor asks for them. The carrier prints it, or saves it as a PDF from
+// the browser. Nothing here is filed anywhere.
+export function buildBinder(report, { origin = '', documents = [], at = new Date().toISOString() } = {}) {
+  const severity = { critical: 'Critical', warning: 'Warning', info: 'Upcoming' };
+  const gaps = (report.gaps || [])
+    .map(
+      (gap) => `<tr><td class="sev ${htmlEscape(gap.severity)}">${htmlEscape(severity[gap.severity] || gap.severity)}</td>
+      <td><b>${htmlEscape(gap.title)}</b><br /><span class="muted">${htmlEscape(gap.area || '')} · ${htmlEscape(gap.source || '')}</span>
+      ${gap.action ? `<br /><span class="small">Next step: ${htmlEscape(gap.action)}</span>` : ''}</td>
+      <td>${gap.dueDate ? htmlEscape(gap.dueDate) : 'no date published'}</td></tr>`,
+    )
+    .join('');
+
+  const facts = [
+    ['USDOT', report.dot],
+    ['Legal name', report.carrier.legalName],
+    ['State', report.carrier.state || '—'],
+    ['Authority', String(report.carrier.authorityStatus || '—').replace(/_/g, ' ')],
+    ['Power units', report.carrier.powerUnits ?? '—'],
+    ['MCS-150 date', report.carrier.mcs150Date || '—'],
+    ['Insurance expiry (entered)', report.profile.insuranceExpiry || 'not confirmed'],
+    ['Insurance carrier (entered)', report.profile.insuranceCarrier || 'not confirmed'],
+    ['UCR year (entered)', report.profile.ucrYear || 'not confirmed'],
+    ['IRP year (entered)', report.profile.irpYear || 'not confirmed'],
+    ['BOC-3 (entered)', report.profile.boc3Filed || 'not confirmed'],
+    ['Readiness score', report.score + ' · ' + report.gradeLabel],
+  ]
+    .map(([label, value]) => `<div><dt>${htmlEscape(label)}</dt><dd>${htmlEscape(value)}</dd></div>`)
+    .join('');
+
+  const drivers = (report.drivers || []).length
+    ? `<table class="broker-table"><thead><tr><th>Driver</th><th>CDL</th><th>Medical card</th><th>Last MVR</th><th>Clearinghouse</th></tr></thead><tbody>${report.drivers
+        .map(
+          (d) => `<tr><td>${htmlEscape(d.name)}</td><td>${htmlEscape(d.cdlExpiry || '—')}</td><td>${htmlEscape(
+            d.medCardExpiry || '—',
+          )}</td><td>${htmlEscape(d.mvrDays === null ? '—' : Math.abs(d.mvrDays) + ' days ago')}</td><td>${htmlEscape(
+            d.clearinghouseDays === null ? '—' : Math.abs(d.clearinghouseDays) + ' days ago',
+          )}</td></tr>`,
+        )
+        .join('')}</tbody></table>`
+    : '<p>No driver records in this account.</p>';
+
+  const files = documents.length
+    ? `<ol class="binder-files">${documents
+        .map(
+          (doc) =>
+            `<li>${htmlEscape(doc.name)} — ${htmlEscape(String(doc.createdAt || '').slice(0, 10))}${
+              doc.id ? ` · <a href="${htmlEscape(origin)}/api/documents/${encodeURIComponent(doc.id)}">open file</a>` : ''
+            }</li>`,
+        )
+        .join('')}</ol>`
+    : '<p>No files uploaded for this carrier.</p>';
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>${htmlEscape(report.carrier.legalName)} — audit binder</title>
+<link rel="stylesheet" href="/styles.css?v=20261210" />
+</head>
+<body class="broker-page binder-page">
+<main class="broker-sheet">
+  <header class="broker-head">
+    <div>
+      <p class="eyebrow">Rigdue compliance binder</p>
+      <h1>${htmlEscape(report.carrier.legalName)}</h1>
+      <p class="muted">USDOT ${htmlEscape(report.dot)} · prepared ${htmlEscape(String(at).slice(0, 10))}</p>
+    </div>
+    <div class="broker-score ${htmlEscape(report.grade)}">${htmlEscape(report.score)}<span>${htmlEscape(report.gradeLabel)}</span></div>
+  </header>
+
+  <section>
+    <h2>1. Carrier record</h2>
+    <dl class="broker-facts">${facts}</dl>
+  </section>
+
+  <section>
+    <h2>2. Open items</h2>
+    ${gaps ? `<table class="broker-table"><thead><tr><th>Severity</th><th>Item and next step</th><th>Due</th></tr></thead><tbody>${gaps}</tbody></table>` : '<p>No open items in the current rule set.</p>'}
+  </section>
+
+  <section>
+    <h2>3. Driver files</h2>
+    ${drivers}
+  </section>
+
+  <section>
+    <h2>4. Proof on file</h2>
+    ${files}
+  </section>
+
+  <section>
+    <h2>5. How this was made</h2>
+    <p class="small">The carrier record comes from the FMCSA public census file, the SAFER snapshot and FMCSA MOTUS. The dates marked "entered" were typed by the carrier. Every check names its regulation in the report. This binder is an informational summary, not legal advice, and it is not an FMCSA or DOT endorsement.</p>
+  </section>
+</main>
+</body>
+</html>`;
+}
+
+// The page a driver opens from their phone. It is the one write path that needs no account:
+// the token is the key, it works for one driver of one carrier, and it stops after 7 days.
+export function buildDriverPage(token, { driver = null, carrier = null, error = null, saved = false } = {}) {
+  if (!driver) {
+    return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" /><title>Driver link</title><link rel="stylesheet" href="/styles.css?v=20261210" /></head>
+<body class="broker-page"><main class="broker-sheet"><h1>This link is not valid</h1>
+<p>It has expired or was already used. Ask the office to send a new one.</p></main></body></html>`;
+  }
+
+  const field = (label, name, value) =>
+    `<label class="field"><span class="field-label">${htmlEscape(label)}</span><input type="date" name="${name}" value="${htmlEscape(
+      value || '',
+    )}" /></label>`;
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>Your driver file — ${htmlEscape(carrier ? carrier.legal_name : 'Rigdue')}</title>
+<link rel="stylesheet" href="/styles.css?v=20261210" />
+</head>
+<body class="broker-page">
+<main class="broker-sheet driver-sheet">
+  <p class="eyebrow">Rigdue driver file</p>
+  <h1>${htmlEscape(driver.name || 'Driver')}</h1>
+  <p class="muted">${htmlEscape(carrier ? carrier.legal_name + ' · USDOT ' + carrier.dot : '')}</p>
+
+  ${saved ? '<p class="notice-line"><b>Saved.</b> The office sees the new dates now. You can close this page.</p>' : ''}
+  ${error ? `<p class="notice-line"><b>Check this:</b> ${htmlEscape(error)}</p>` : ''}
+
+  <form method="post" action="/api/driver-link/${encodeURIComponent(token)}" enctype="multipart/form-data" class="records-form">
+    <div class="form-grid">
+      ${field('CDL expiry', 'cdlExpiry', driver.cdl_expiry)}
+      ${field('DOT medical card expiry', 'medCardExpiry', driver.med_card_expiry)}
+      ${field('Date of your last MVR review', 'mvrDate', driver.mvr_date)}
+      ${field('Date of the last Clearinghouse query', 'clearinghouseQueryDate', driver.clearinghouse_query_date)}
+    </div>
+    <label class="field field-wide">
+      <span class="field-label">Medical card or CDL photo (optional)</span>
+      <input type="file" name="file" accept="application/pdf,image/*" />
+    </label>
+    <div class="records-actions">
+      <button class="btn primary" type="submit">Save my dates</button>
+    </div>
+    <p class="muted small">Enter the date printed on the document, not the day you send it. Rigdue stores dates and the one file you send here, nothing else. This link works once and stops after 7 days.</p>
+  </form>
 </main>
 </body>
 </html>`;
