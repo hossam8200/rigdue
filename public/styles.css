@@ -1795,3 +1795,70 @@ input[type='file']::file-selector-button:hover { background: #eaf4ff; }
    The last column keeps its date on one line. */
 .broker-table td { white-space: normal; }
 .broker-table td:last-child { white-space: nowrap; }
+
+/* A scrollable nav row must not widen the page: give the grid cell a zero minimum. */
+@media (max-width: 760px) {
+  .topnav { min-width: 0; }
+  .topbar { max-width: 100%; }
+}
+
+/* Phone width: form controls and checkboxes must fit inside their card. */
+.checkline input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.dash-tools { min-width: 0; }
+.dash-tools select,
+.team-form select,
+.field select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Phone width: the carrier row puts the Open button under the name, so the name has room. */
+@media (max-width: 560px) {
+  .dash-card { grid-template-columns: 48px minmax(0, 1fr); }
+  .dash-card > .btn { grid-column: 2; justify-self: start; }
+}
+
+/* Phone width: the broker and binder tables become one block per item, with the
+   column name above each value, so no row squeezes a word onto every line. */
+@media (max-width: 560px) {
+  .broker-sheet { padding: 18px; }
+
+  .broker-table thead { display: none; }
+  .broker-table,
+  .broker-table tbody,
+  .broker-table tr,
+  .broker-table td {
+    display: block;
+    width: 100%;
+  }
+  .broker-table tr {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .broker-table td {
+    border: 0;
+    padding: 0 0 4px;
+    white-space: normal;
+  }
+  .broker-table td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+}
+
+/* The nav scrolls sideways on a phone; hide the grey scrollbar under it. */
+@media (max-width: 760px) {
+  .topnav { scrollbar-width: none; }
+  .topnav::-webkit-scrollbar { display: none; }
+}

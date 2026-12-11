@@ -171,9 +171,9 @@ export function buildBrokerPage(report, { origin = '', at = new Date().toISOStri
   const gaps = (report.gaps || [])
     .slice(0, 30)
     .map(
-      (gap) => `<tr><td class="sev ${htmlEscape(gap.severity)}">${htmlEscape(severity[gap.severity] || gap.severity)}</td>
-        <td><b>${htmlEscape(gap.title)}</b><br /><span class="muted">${htmlEscape(gap.area || '')}</span></td>
-        <td>${gap.dueDate ? htmlEscape(gap.dueDate) : 'no date published'}</td></tr>`,
+      (gap) => `<tr><td class="sev ${htmlEscape(gap.severity)}" data-label="Severity">${htmlEscape(severity[gap.severity] || gap.severity)}</td>
+        <td data-label="Item"><b>${htmlEscape(gap.title)}</b><br /><span class="muted">${htmlEscape(gap.area || '')}</span></td>
+        <td data-label="Due">${gap.dueDate ? htmlEscape(gap.dueDate) : 'no date published'}</td></tr>`,
     )
     .join('');
   const facts = [
@@ -197,7 +197,7 @@ export function buildBrokerPage(report, { origin = '', at = new Date().toISOStri
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <title>${htmlEscape(report.carrier.legalName)} — compliance status</title>
-<link rel="stylesheet" href="/styles.css?v=20261215" />
+<link rel="stylesheet" href="/styles.css?v=20261219" />
 </head>
 <body class="broker-page">
 <main class="broker-sheet">
@@ -225,10 +225,10 @@ export function buildBinder(report, { origin = '', documents = [], at = new Date
   const severity = { critical: 'Critical', warning: 'Warning', info: 'Upcoming' };
   const gaps = (report.gaps || [])
     .map(
-      (gap) => `<tr><td class="sev ${htmlEscape(gap.severity)}">${htmlEscape(severity[gap.severity] || gap.severity)}</td>
-      <td><b>${htmlEscape(gap.title)}</b><br /><span class="muted">${htmlEscape(gap.area || '')} · ${htmlEscape(gap.source || '')}</span>
+      (gap) => `<tr><td class="sev ${htmlEscape(gap.severity)}" data-label="Severity">${htmlEscape(severity[gap.severity] || gap.severity)}</td>
+      <td data-label="Item and next step"><b>${htmlEscape(gap.title)}</b><br /><span class="muted">${htmlEscape(gap.area || '')} · ${htmlEscape(gap.source || '')}</span>
       ${gap.action ? `<br /><span class="small">Next step: ${htmlEscape(gap.action)}</span>` : ''}</td>
-      <td>${gap.dueDate ? htmlEscape(gap.dueDate) : 'no date published'}</td></tr>`,
+      <td data-label="Due">${gap.dueDate ? htmlEscape(gap.dueDate) : 'no date published'}</td></tr>`,
     )
     .join('');
 
@@ -252,9 +252,9 @@ export function buildBinder(report, { origin = '', documents = [], at = new Date
   const drivers = (report.drivers || []).length
     ? `<table class="broker-table"><thead><tr><th>Driver</th><th>CDL</th><th>Medical card</th><th>Last MVR</th><th>Clearinghouse</th></tr></thead><tbody>${report.drivers
         .map(
-          (d) => `<tr><td>${htmlEscape(d.name)}</td><td>${htmlEscape(d.cdlExpiry || '—')}</td><td>${htmlEscape(
+          (d) => `<tr><td data-label="Driver">${htmlEscape(d.name)}</td><td data-label="CDL">${htmlEscape(d.cdlExpiry || '—')}</td><td data-label="Medical card">${htmlEscape(
             d.medCardExpiry || '—',
-          )}</td><td>${htmlEscape(d.mvrDays === null ? '—' : Math.abs(d.mvrDays) + ' days ago')}</td><td>${htmlEscape(
+          )}</td><td data-label="Last MVR">${htmlEscape(d.mvrDays === null ? '—' : Math.abs(d.mvrDays) + ' days ago')}</td><td data-label="Clearinghouse">${htmlEscape(
             d.clearinghouseDays === null ? '—' : Math.abs(d.clearinghouseDays) + ' days ago',
           )}</td></tr>`,
         )
@@ -279,7 +279,7 @@ export function buildBinder(report, { origin = '', documents = [], at = new Date
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <title>${htmlEscape(report.carrier.legalName)} — audit binder</title>
-<link rel="stylesheet" href="/styles.css?v=20261215" />
+<link rel="stylesheet" href="/styles.css?v=20261219" />
 </head>
 <body class="broker-page binder-page">
 <main class="broker-sheet">
@@ -327,7 +327,7 @@ export function buildDriverPage(token, { driver = null, carrier = null, error = 
   if (!driver) {
     return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="robots" content="noindex" /><title>Driver link</title><link rel="stylesheet" href="/styles.css?v=20261215" /></head>
+<meta name="robots" content="noindex" /><title>Driver link</title><link rel="stylesheet" href="/styles.css?v=20261219" /></head>
 <body class="broker-page"><main class="broker-sheet"><h1>This link is not valid</h1>
 <p>It has expired or was already used. Ask the office to send a new one.</p></main></body></html>`;
   }
@@ -344,7 +344,7 @@ export function buildDriverPage(token, { driver = null, carrier = null, error = 
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <title>Your driver file — ${htmlEscape(carrier ? carrier.legal_name : 'Rigdue')}</title>
-<link rel="stylesheet" href="/styles.css?v=20261215" />
+<link rel="stylesheet" href="/styles.css?v=20261219" />
 </head>
 <body class="broker-page">
 <main class="broker-sheet driver-sheet">
