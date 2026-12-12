@@ -62,6 +62,20 @@ const SCHEMA = [
     created_at TEXT NOT NULL,
     delivered INTEGER DEFAULT 0
   )`,
+  // What a tester sends from a check on the report or from the bottom of the audit binder.
+  // Kept apart from `messages`, so a report about a wrong date is not lost among contact mail.
+  `CREATE TABLE IF NOT EXISTS feedback (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    page TEXT NOT NULL,
+    dot TEXT,
+    item_key TEXT,
+    item_title TEXT,
+    note TEXT NOT NULL,
+    email TEXT,
+    user_id INTEGER,
+    user_agent TEXT
+  )`,
   // Accounts. The password column holds algorithm, cost, salt and hash in one string, and a
   // session holds only the SHA-256 of its cookie token.
   `CREATE TABLE IF NOT EXISTS users (
@@ -330,6 +344,7 @@ function memoryStore() {
   const basics = new Map();
   const profiles = new Map();
   const messages = [];
+  const feedback = [];
   const users = [];
   const sessions = new Map();
   const userCarriers = new Map();
@@ -410,6 +425,13 @@ function memoryStore() {
     async saveMessage(entry) {
       messages.push({ id: messages.length + 1, ...entry });
       return messages.length;
+    },
+    async saveFeedback(entry) {
+      feedback.push({ id: feedback.length + 1, ...entry });
+      return feedback.length;
+    },
+    async listFeedback(limit = 100) {
+      return feedback.slice(-limit).reverse();
     },
     async createUser({ email, passwordHash }) {
       if (users.some((u) => u.email === email)) return null;
@@ -846,6 +868,32 @@ function d1Store(db) {
         .bind(entry.name, entry.email, entry.dot || null, entry.message, entry.created_at, entry.delivered ? 1 : 0)
         .run();
       return result.meta ? result.meta.last_row_id : null;
+    },
+    async saveFeedback(entry) {
+      const result = await db
+        .prepare(
+          'INSERT INTO feedback (created_at, page, dot, item_key, item_title, note, email, user_id, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        )
+        .bind(
+          entry.created_at,
+          entry.page,
+          entry.dot || null,
+          entry.item_key || null,
+          entry.item_title || null,
+          entry.note,
+          entry.email || null,
+          entry.user_id || null,
+          entry.user_agent || null,
+        )
+        .run();
+      return result.meta ? result.meta.last_row_id : null;
+    },
+    async listFeedback(limit = 100) {
+      const { results } = await db
+        .prepare('SELECT * FROM feedback ORDER BY id DESC LIMIT ?')
+        .bind(Math.max(1, Math.min(500, Number(limit) || 100)))
+        .all();
+      return results || [];
     },
     async createUser({ email, passwordHash }) {
       const createdAt = new Date().toISOString();

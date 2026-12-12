@@ -71,3 +71,17 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at TEXT NOT NULL,
   delivered INTEGER DEFAULT 0
 );
+
+-- What a tester sends from a check on the report or from the bottom of the audit binder.
+CREATE TABLE IF NOT EXISTS feedback (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL,
+  page TEXT NOT NULL,
+  dot TEXT,
+  item_key TEXT,
+  item_title TEXT,
+  note TEXT NOT NULL,
+  email TEXT,
+  user_id INTEGER,
+  user_agent TEXT
+);

@@ -266,6 +266,7 @@ function renderGaps(report) {
             : ''
         }
         ${g.wait && authState.user ? `<button class="text-link small" type="button" data-unwait="${esc(g.key)}">Clear</button>` : ''}
+        <button class="text-link small problem-btn" type="button" data-problem="${esc(g.key)}" data-problem-title="${esc(g.title)}">Something is wrong here</button>
       </div>
     </article>`,
       )
@@ -277,7 +278,75 @@ function renderGaps(report) {
   wireDoneControls(report);
 }
 
+// A tester can say a single check is wrong without leaving the report. The note goes to the
+// feedback table; the email is optional and only used to answer them.
+function wireProblemButtons(report) {
+  document.querySelectorAll('#panel-overview [data-problem]').forEach((button) => {
+    button.addEventListener('click', () => toggleProblemForm(button, report));
+  });
+}
+
+function toggleProblemForm(button, report) {
+  const card = button.closest('.gap');
+  if (!card) return;
+  const open = card.querySelector('.problem-form');
+  if (open) {
+    open.remove();
+    return;
+  }
+
+  const form = document.createElement('form');
+  form.className = 'problem-form';
+  form.innerHTML = `
+    <label class="field"><span class="field-label">What is wrong with this check?</span>
+      <textarea name="note" rows="3" maxlength="1200" required placeholder="For example: this date is wrong, or this item does not apply to me."></textarea></label>
+    <label class="field"><span class="field-label">Your email (optional, so we can reply)</span>
+      <input type="email" name="email" maxlength="120" value="${esc((authState.user && authState.user.email) || '')}" /></label>
+    <div class="problem-actions">
+      <button class="btn primary" type="submit">Send</button>
+      <button class="text-link" type="button" data-cancel>Cancel</button>
+      <span class="problem-status small" role="status"></span>
+    </div>`;
+
+  form.querySelector('[data-cancel]').addEventListener('click', () => form.remove());
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const status = form.querySelector('.problem-status');
+    const note = form.querySelector('[name="note"]').value.trim();
+    const email = form.querySelector('[name="email"]').value.trim();
+    if (note.length < 3) {
+      status.textContent = 'Please write a few words.';
+      return;
+    }
+    status.textContent = 'Sending…';
+    try {
+      const res = await fetch('/api/feedback', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          page: 'report',
+          dot: report.dot,
+          itemKey: button.dataset.problem,
+          itemTitle: button.dataset.problemTitle,
+          note,
+          email,
+        }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || 'Could not send that.');
+      form.querySelector('textarea').value = '';
+      status.textContent = 'Thank you. Saved.';
+    } catch (err) {
+      status.textContent = err.message;
+    }
+  });
+
+  card.appendChild(form);
+  form.querySelector('textarea').focus();
+}
+
 function wireDoneControls(report) {
+  wireProblemButtons(report);
   document.querySelectorAll('#panel-overview [data-done]').forEach((button) => {
     button.addEventListener('click', () => setDone(button.dataset.done, true));
   });

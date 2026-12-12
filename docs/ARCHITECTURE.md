@@ -186,6 +186,7 @@ POST /api/driver-link/:token      -> driver dates plus an optional file; the lin
 PUT  /api/carrier/:dot/wait/:key  -> park an item on someone, with a date and a note
 DEL  /api/carrier/:dot/wait/:key  -> unpark it
 GET  /api/carrier/:dot/binder     -> printable audit binder (signed in, carrier on the account)
+POST /api/feedback                -> tester feedback: one check on the report, or the binder box; saved in `feedback`, read with `npm run feedback`
 POST /api/account/password        -> change the password, sign out the other devices
 GET|POST /api/account/sessions    -> list signed-in devices, or sign out the others
 GET  /api/account/export.json     -> the whole account in one JSON file

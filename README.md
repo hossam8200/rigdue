@@ -112,6 +112,7 @@ shim, and falls back to an in-memory store when no D1 binding is present.
 | `POST` | `/api/carrier/:dot/drivers` | add a driver with CDL, medical card, MVR and Clearinghouse dates |
 | `DELETE` | `/api/carrier/:dot/drivers/:id` | remove a driver and their dates |
 | `POST` | `/api/contact` | contact-form submission; saved in `messages`, emailed through Resend when `RESEND_API_KEY` is set |
+| `POST` | `/api/feedback` | tester feedback from one check, or from the box on the audit binder; saved in `feedback` |
 | `GET` | `/api/fuel` | the weekly U.S. diesel price the cost-per-mile panel uses (EIA, cached six hours) |
 | `GET` | `/api/equipment/:dot` | the carrier's trucks decoded from its inspection VINs, with open NHTSA recalls |
 | `GET` | `/api/vin?vin=…` | one VIN decoded through NHTSA vPIC and checked against the recall database |
@@ -148,6 +149,8 @@ Bindings:
   `RESEND_API_KEY`; without that key they log one line and send nothing.
 - **`EIA_API_KEY`** — optional secret. Without it the weekly diesel price is read from the EIA's public weekly
   page; with a free key from <https://www.eia.gov/opendata/register.php> the same series is read from the v2 API.
+- **Tester feedback** — read with `npm run feedback` (a D1 query for the newest 50 notes). Each note is also
+  emailed when `RESEND_API_KEY` is set, so the mailbox works as an inbox.
 - **`RESEND_API_KEY`** — optional secret. When set, `POST /api/contact` emails each submission to
   `hossam.8200@gmail.com` through Resend; without it the message is still saved in D1 and the form says so.
   `CONTACT_TO` and `CONTACT_FROM` override the defaults if the mailbox or verified sender changes.

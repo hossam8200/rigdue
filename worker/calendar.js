@@ -197,7 +197,7 @@ export function buildBrokerPage(report, { origin = '', at = new Date().toISOStri
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <title>${htmlEscape(report.carrier.legalName)} — compliance status</title>
-<link rel="stylesheet" href="/styles.css?v=20261219" />
+<link rel="stylesheet" href="/styles.css?v=20261223" />
 </head>
 <body class="broker-page">
 <main class="broker-sheet">
@@ -221,7 +221,7 @@ export function buildBrokerPage(report, { origin = '', at = new Date().toISOStri
 // The audit binder: one printable page set that puts the dates, the open items and the uploaded
 // proof in the order an auditor asks for them. The carrier prints it, or saves it as a PDF from
 // the browser. Nothing here is filed anywhere.
-export function buildBinder(report, { origin = '', documents = [], at = new Date().toISOString() } = {}) {
+export function buildBinder(report, { origin = '', documents = [], at = new Date().toISOString(), thanks = false } = {}) {
   const severity = { critical: 'Critical', warning: 'Warning', info: 'Upcoming' };
   const gaps = (report.gaps || [])
     .map(
@@ -279,7 +279,7 @@ export function buildBinder(report, { origin = '', documents = [], at = new Date
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <title>${htmlEscape(report.carrier.legalName)} — audit binder</title>
-<link rel="stylesheet" href="/styles.css?v=20261219" />
+<link rel="stylesheet" href="/styles.css?v=20261223" />
 </head>
 <body class="broker-page binder-page">
 <main class="broker-sheet">
@@ -316,6 +316,23 @@ export function buildBinder(report, { origin = '', documents = [], at = new Date
     <h2>5. How this was made</h2>
     <p class="small">The carrier record comes from the FMCSA public census file, the SAFER snapshot and FMCSA MOTUS. The dates marked "entered" were typed by the carrier. Every check names its regulation in the report. This binder is an informational summary, not legal advice, and it is not an FMCSA or DOT endorsement.</p>
   </section>
+
+  <section class="binder-feedback no-print" id="feedback">
+    <h2>6. Tell us what is wrong</h2>
+    ${thanks ? '<p class="notice-line"><b>Thank you.</b> Your note is saved. It helps fix the next report.</p>' : ''}
+    <p class="small">Did an auditor ask for something this binder does not show? Is a date or a check wrong? Send a note. It is not part of the printout.</p>
+    <form method="post" action="/api/feedback" class="feedback-form">
+      <input type="hidden" name="page" value="binder" />
+      <input type="hidden" name="dot" value="${htmlEscape(report.dot)}" />
+      <input type="hidden" name="redirect" value="/api/carrier/${encodeURIComponent(report.dot)}/binder" />
+      <label class="field"><span class="field-label">What is missing or wrong?</span>
+        <textarea name="note" rows="4" maxlength="1200" required></textarea></label>
+      <label class="field"><span class="field-label">Your email (optional, so we can reply)</span>
+        <input type="email" name="email" maxlength="120" /></label>
+      <label class="hp" aria-hidden="true"><span>Leave this empty</span><input type="text" name="website" tabindex="-1" autocomplete="off" /></label>
+      <div class="records-actions"><button class="btn primary" type="submit">Send the note</button></div>
+    </form>
+  </section>
 </main>
 </body>
 </html>`;
@@ -327,7 +344,7 @@ export function buildDriverPage(token, { driver = null, carrier = null, error = 
   if (!driver) {
     return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="robots" content="noindex" /><title>Driver link</title><link rel="stylesheet" href="/styles.css?v=20261219" /></head>
+<meta name="robots" content="noindex" /><title>Driver link</title><link rel="stylesheet" href="/styles.css?v=20261223" /></head>
 <body class="broker-page"><main class="broker-sheet"><h1>This link is not valid</h1>
 <p>It has expired or was already used. Ask the office to send a new one.</p></main></body></html>`;
   }
@@ -344,7 +361,7 @@ export function buildDriverPage(token, { driver = null, carrier = null, error = 
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <title>Your driver file — ${htmlEscape(carrier ? carrier.legal_name : 'Rigdue')}</title>
-<link rel="stylesheet" href="/styles.css?v=20261219" />
+<link rel="stylesheet" href="/styles.css?v=20261223" />
 </head>
 <body class="broker-page">
 <main class="broker-sheet driver-sheet">

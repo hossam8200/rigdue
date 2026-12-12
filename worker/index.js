@@ -643,6 +643,115 @@ async function handleContact(request, env) {
   return json({ ok: true, emailed: entry.delivered });
 }
 
+// A tester writes back from one check on the report, or from the box at the bottom of the
+// binder. Both paths land in the same table so there is one place to read them. The binder
+// posts a plain form, so it needs no script on a page that is also printed.
+async function readFeedbackBody(request) {
+  const type = request.headers.get('content-type') || '';
+  if (!/form-urlencoded|multipart\/form-data/.test(type)) {
+    return { body: await readJson(request), form: false };
+  }
+  try {
+    const data = await request.formData();
+    const body = {};
+    for (const [key, value] of data.entries()) if (typeof value === 'string') body[key] = value;
+    return { body, form: true };
+  } catch {
+    return { body: null, form: true };
+  }
+}
+
+// Only a path on this site, so a filled-in hidden field cannot send someone elsewhere.
+function sameSitePath(value, fallback) {
+  const path = String(value || '');
+  if (!path.startsWith('/') || path.startsWith('//')) return fallback;
+  return path;
+}
+
+async function sendFeedbackEmail(env, entry) {
+  const lines = [
+    'Rigdue tester feedback',
+    '',
+    'Page:   ' + entry.page,
+    entry.dot ? 'USDOT: ' + entry.dot : 'USDOT: not given',
+    entry.item_title ? 'Check: ' + entry.item_title : 'Check: whole binder',
+    entry.item_key ? 'Key:   ' + entry.item_key : '',
+    'Sent:   ' + entry.created_at,
+    entry.email ? 'Reply to: ' + entry.email : 'Reply to: not given',
+    '',
+    entry.note,
+  ].filter((line) => line !== '');
+
+  return sendEmail(env, {
+    to: env.CONTACT_TO || CONTACT_TO,
+    subject: 'Rigdue feedback — ' + (entry.page === 'binder' ? 'audit binder' : entry.item_title || 'a check'),
+    text: lines.join('\n'),
+    replyTo: entry.email || undefined,
+  });
+}
+
+async function handleFeedback(request, env) {
+  if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+
+  const { body, form } = await readFeedbackBody(request);
+  const back = form ? sameSitePath(body && body.redirect, '/') : null;
+  const stop = (problem) =>
+    form
+      ? new Response(null, { status: 303, headers: { location: back + (back.includes('?') ? '&' : '?') + 'feedback=' + problem } })
+      : json({ error: problem }, 400);
+
+  if (!body) return stop('Send a short note.');
+
+  // A field no person sees or fills in. Bots get a success and nothing is stored.
+  if (textValue(body.website)) {
+    return form ? new Response(null, { status: 303, headers: { location: back + (back.includes('?') ? '&' : '?') + 'feedback=1' } }) : json({ ok: true });
+  }
+
+  const note = textValue(body.note, 2000);
+  if (!note || note.length < 3) return stop('Write a few words about what is wrong.');
+
+  const rawEmail = textValue(body.email, 120);
+  if (rawEmail && !EMAIL_RE.test(rawEmail)) return stop('That email address does not look right.');
+
+  const store = await getStore(env);
+  const user = await currentUser(request, store);
+  const entry = {
+    created_at: new Date().toISOString(),
+    page: textValue(body.page, 20) === 'binder' ? 'binder' : 'report',
+    dot: digitsOnly(body.dot).slice(0, 10) || null,
+    item_key: textValue(body.itemKey, 80),
+    item_title: textValue(body.itemTitle, 200),
+    note,
+    email: rawEmail,
+    user_id: user ? user.id : null,
+    user_agent: textValue(request.headers.get('user-agent'), 200),
+  };
+
+  try {
+    await store.saveFeedback(entry);
+  } catch (error) {
+    console.error('Could not save feedback:', error && error.message);
+    return stop('Could not save that. Please try again.');
+  }
+
+  // The note is already safe in the database, so a mail failure never loses it.
+  if (env.RESEND_API_KEY) {
+    try {
+      await sendFeedbackEmail(env, entry);
+    } catch (error) {
+      console.error('Feedback email failed:', error && error.message);
+    }
+  }
+
+  if (form) {
+    return new Response(null, {
+      status: 303,
+      headers: { location: back + (back.includes('?') ? '&' : '?') + 'feedback=1' },
+    });
+  }
+  return json({ ok: true, saved: true });
+}
+
 async function handleAuth(request, env, path) {
   const store = await getStore(env);
 
@@ -838,6 +947,9 @@ async function handleApi(request, env, url) {
   }
 
   if (path === '/api/contact') return handleContact(request, env);
+
+  // What a tester sends back: one check on the report, or the box on the binder.
+  if (path === '/api/feedback') return handleFeedback(request, env);
 
   if (path.startsWith('/api/auth/')) return handleAuth(request, env, path);
 
@@ -1172,7 +1284,13 @@ async function handleApi(request, env, url) {
     const record = await store.getCarrier(dot);
     if (!record) return json({ error: 'No record found for USDOT ' + dot }, 404);
     const report = await reportFor(store, record, user, false);
-    return html(buildBinder(report, { origin: url.origin, documents: await store.listDocuments(user.id, dot) }));
+    return html(
+      buildBinder(report, {
+        origin: url.origin,
+        documents: await store.listDocuments(user.id, dot),
+        thanks: url.searchParams.get('feedback') === '1',
+      }),
+    );
   }
 
   // A link for one driver, so the driver types their own dates instead of the office guessing.

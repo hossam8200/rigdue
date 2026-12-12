@@ -1862,3 +1862,98 @@ input[type='file']::file-selector-button:hover { background: #eaf4ff; }
   .topnav { scrollbar-width: none; }
   .topnav::-webkit-scrollbar { display: none; }
 }
+
+/* ---------- tester feedback ---------- */
+
+/* The note form opens inside the check it belongs to, across the whole card. */
+.problem-form {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 10px;
+  margin-top: 0;
+  padding: 14px 16px 16px;
+  border-top: 1px solid var(--line);
+  background: #f7fbff;
+}
+
+.problem-form textarea {
+  min-height: 84px;
+}
+
+.problem-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.problem-status {
+  color: var(--muted);
+}
+
+.problem-btn {
+  color: var(--navy);
+}
+
+/* The box at the foot of the audit binder. It never prints: a binder is a document. */
+.feedback-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.feedback-form textarea {
+  min-height: 90px;
+}
+
+.binder-feedback .notice-line {
+  margin: 0 0 8px;
+}
+
+/* A field for bots only. A person never sees it. */
+.hp {
+  display: none !important;
+}
+
+@media print {
+  .no-print,
+  .problem-btn,
+  .problem-form {
+    display: none !important;
+  }
+}
+
+/* Phone width: a check can carry a due pill, a waiting tag, a source and three buttons.
+   Let them wrap instead of squeezing each other onto one line. */
+@media (max-width: 560px) {
+  .gap-side {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    column-gap: 12px;
+    row-gap: 8px;
+  }
+
+  .gap-side .source,
+  .gap-side .wait-tag {
+    flex-basis: 100%;
+  }
+
+  .gap-side .problem-btn {
+    flex-basis: 100%;
+    text-align: left;
+  }
+}
+
+/* The report tabs scroll sideways on a phone too. Hide that grey scrollbar as well. */
+@media (max-width: 760px) {
+  .tabs { scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+}
+
+/* Phone width: the score ring and the carrier name share one row, and a long name or a long
+   meta line used to push the card 7px past the screen. Let the text drop under the ring. */
+@media (max-width: 560px) {
+  .score-block { flex-wrap: wrap; }
+  .score-block > div { min-width: 0; flex: 1 1 100%; }
+  .score-block .meta { overflow-wrap: anywhere; }
+}

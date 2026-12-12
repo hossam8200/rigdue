@@ -11,6 +11,7 @@
     "cf:whoami": "wrangler whoami",
     "db:create": "wrangler d1 create rigdue",
     "db:init": "wrangler d1 execute rigdue --remote --file=worker/schema.sql",
-    "cf:tail": "wrangler tail"
+    "cf:tail": "wrangler tail",
+    "feedback": "npx wrangler@4 d1 execute rigdue --remote --command \"SELECT id, created_at, page, dot, item_title, note, email FROM feedback ORDER BY id DESC LIMIT 50\""
   }
 }
