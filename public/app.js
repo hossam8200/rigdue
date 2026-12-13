@@ -2292,6 +2292,7 @@ const VIEWS = {
   app: 'view-app',
   about: 'view-about',
   aboutus: 'view-aboutus',
+  features: 'view-features',
   account: 'view-account',
   checklists: 'view-checklists',
   rules: 'view-rules',
@@ -2300,6 +2301,7 @@ const VIEW_HASH = {
   app: '#check',
   about: '#about',
   aboutus: '#about-us',
+  features: '#features',
   account: '#account',
   checklists: '#checklists',
   rules: '#rules',
@@ -2308,6 +2310,7 @@ const VIEW_HASH = {
 function currentView() {
   const hash = window.location.hash;
   if (hash === '#about') return 'about';
+  if (hash === '#features') return 'features';
   if (hash === '#about-us') return 'aboutus';
   if (hash === '#checklists') return 'checklists';
   if (hash === '#rules') return 'rules';

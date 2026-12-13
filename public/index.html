@@ -8,7 +8,7 @@
       name="description"
       content="Enter a USDOT number and see which compliance items are late, which expire in the next 90 days, and what to do about each one."
     />
-    <link rel="stylesheet" href="/styles.css?v=20261223" />
+    <link rel="stylesheet" href="/styles.css?v=20261213b" />
     <link rel="stylesheet" href="/insurance.css?v=20261210c" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312324a'/%3E%3Cpath d='M9 21V13h9l4 4v4h-3' stroke='%23e9b65a' stroke-width='2' fill='none'/%3E%3Ccircle cx='12' cy='21' r='1.8' fill='%23e9b65a'/%3E%3Ccircle cx='19' cy='21' r='1.8' fill='%23e9b65a'/%3E%3C/svg%3E" />
   </head>
@@ -26,6 +26,7 @@
         <button class="navlink" type="button" data-view="app" aria-current="page">Compliance check</button>
         <a class="navlink" href="/insurance">Insurance filing</a>
         <button class="navlink" type="button" data-view="rules">Rules</button>
+        <button class="navlink" type="button" data-view="features">Features</button>
         <button class="navlink" type="button" data-view="about">About</button>
         <button class="navlink" type="button" data-view="aboutus">About us</button>
         <button class="navlink" type="button" data-view="account" id="nav-account">Sign in</button>
@@ -562,6 +563,41 @@
         </div>
       </div>
 
+      <div id="view-features" hidden>
+        <section class="about-hero feat-hero">
+          <p class="eyebrow">Features</p>
+          <h1>Every feature, one slide at a time.</h1>
+          <p class="sub">
+            The full product in 36 slides: the score, the dates, the driver files, the filing and the proof. Swipe,
+            scroll or use the arrow keys.
+          </p>
+        </section>
+
+        <div class="feat-wrap">
+          <div
+            class="feat-deck"
+            id="feat-deck"
+            tabindex="0"
+            role="region"
+            aria-roledescription="carousel"
+            aria-label="Rigdue features"
+          ></div>
+
+          <div class="feat-controls">
+            <button class="feat-arrow" type="button" id="feat-prev" aria-label="Previous feature">←</button>
+            <button class="feat-arrow" type="button" id="feat-next" aria-label="Next feature">→</button>
+            <div class="feat-progress" aria-hidden="true"><span id="feat-progress"></span></div>
+            <p class="feat-count" id="feat-count" role="status" aria-live="polite">01 / 36</p>
+          </div>
+          <p class="feat-hint">Swipe, scroll or press the arrow keys. Each slide is one live feature.</p>
+        </div>
+
+        <div class="actions">
+          <button class="btn primary" type="button" data-go="app">Check a carrier</button>
+          <button class="btn ghost" type="button" data-go="about">Read the full list</button>
+        </div>
+      </div>
+
       <div id="view-about" hidden>
         <section class="about-hero">
           <p class="eyebrow">About the product</p>
@@ -793,6 +829,7 @@
       <p class="muted">Informational tool. Not legal advice. Not affiliated with or endorsed by FMCSA or DOT.</p>
     </footer>
 
-    <script src="/app.js?v=20261210" type="module"></script>
+    <script src="/app.js?v=20261213" type="module"></script>
+    <script src="/features.js?v=20261213" type="module"></script>
   </body>
 </html>
