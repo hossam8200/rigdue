@@ -1959,35 +1959,39 @@ input[type='file']::file-selector-button:hover { background: #eaf4ff; }
 }
 
 /* =======================================================================
-   Features page: a scroll-snap deck. One slide per feature, with the economy
-   palette and the depth of the landing page. The page works like a carousel
-   on a phone and a wide card rail on a desktop.
+   Features page: full-screen photo slides. Each slide fills the screen below
+   the top bar. A dark scrim keeps the words readable on every photo.
    ======================================================================= */
 
-.feat-hero {
-  padding-bottom: 0;
+body:has(#view-features:not([hidden])),
+body.feat-open {
+  overflow-y: hidden;
 }
 
-.feat-hero h1 {
-  max-width: 34ch;
+#view-features {
+  margin-top: -24px;
+  margin-bottom: -72px;
 }
 
-.feat-wrap {
-  margin-top: 26px;
+.feat-stage {
+  --feat-h: calc(100dvh - 66px);
+  position: relative;
+  height: var(--feat-h);
+  margin-left: calc(50% - 50vw);
+  margin-right: calc(50% - 50vw);
+  overflow: hidden;
+  background: #061a2c;
+  color: #eaf3ff;
 }
 
 .feat-deck {
-  display: flex;
-  gap: 18px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-snap-type: x mandatory;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
   scroll-behavior: smooth;
-  padding: 4px 2px 20px;
   scrollbar-width: none;
   outline: none;
-  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 26px), transparent 100%);
-  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 26px), transparent 100%);
 }
 
 .feat-deck::-webkit-scrollbar {
@@ -1995,190 +1999,273 @@ input[type='file']::file-selector-button:hover { background: #eaf4ff; }
 }
 
 .feat-deck:focus-visible {
-  outline: 2px solid var(--navy-soft);
-  outline-offset: 6px;
-  border-radius: 26px;
+  outline: 2px solid #e9b65a;
+  outline-offset: -6px;
 }
 
 .feat-slide {
   position: relative;
   isolation: isolate;
-  flex: 0 0 min(100%, 680px);
-  min-height: 348px;
+  height: var(--feat-h);
   display: flex;
-  flex-direction: column;
-  scroll-snap-align: start;
-  padding: 30px 32px 26px;
-  border-radius: 24px;
+  align-items: flex-end;
   overflow: hidden;
-  color: #eaf3ff;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.feat-media {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: feat-zoom 1.6s ease-out both;
+}
+
+.feat-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   background:
-    radial-gradient(560px 320px at 88% -14%, rgba(58, 146, 255, 0.48) 0%, rgba(58, 146, 255, 0) 72%),
-    linear-gradient(152deg, #08253c 0%, #0f3a5c 54%, #14508a 100%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 26px 60px rgba(11, 45, 77, 0.22);
+    linear-gradient(90deg, rgba(4, 18, 32, 0.96) 0%, rgba(4, 18, 32, 0.9) 30%, rgba(4, 18, 32, 0.55) 62%, rgba(4, 18, 32, 0.18) 100%),
+    linear-gradient(180deg, rgba(4, 18, 32, 0.55) 0%, rgba(4, 18, 32, 0) 30%, rgba(4, 18, 32, 0.62) 100%);
 }
 
-.feat-slide::before {
-  content: "";
+.feat-big {
   position: absolute;
-  inset: 0 0 auto 0;
-  height: 3px;
-  background: linear-gradient(90deg, #e9b65a 0%, rgba(233, 182, 90, 0.12) 58%, transparent 100%);
-}
-
-.feat-slide::after {
-  content: attr(data-index);
-  position: absolute;
-  right: 16px;
-  bottom: -44px;
-  z-index: -1;
-  font: 700 168px/1 var(--mono);
-  letter-spacing: -0.07em;
-  color: rgba(255, 255, 255, 0.075);
+  z-index: 2;
+  top: clamp(10px, 3vw, 26px);
+  right: clamp(14px, 4vw, 54px);
+  font-family: var(--mono);
+  font-size: clamp(96px, 16vw, 230px);
+  font-weight: 800;
+  line-height: 0.8;
+  letter-spacing: -0.08em;
+  color: rgba(255, 255, 255, 0.12);
   pointer-events: none;
 }
 
+.feat-body {
+  position: relative;
+  z-index: 3;
+  width: min(1120px, 100%);
+  margin: 0 auto;
+  padding: 0 24px clamp(88px, 12vh, 120px);
+}
+
+.feat-kicker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
 .feat-tag {
-  align-self: flex-start;
+  color: #f2cd8a;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(242, 205, 138, 0.36);
+  border-radius: 999px;
+  padding: 5px 11px;
+}
+
+.feat-of {
+  color: rgba(234, 243, 255, 0.6);
+}
+
+.feat-slide h2 {
+  max-width: 22ch;
+  margin: 16px 0 0;
+  font-size: clamp(30px, 4.4vw, 56px);
+  font-weight: 720;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  color: #fff;
+  text-shadow: 0 2px 28px rgba(4, 18, 32, 0.45);
+}
+
+.feat-text {
+  max-width: 54ch;
+  margin: 16px 0 0;
+  font-size: clamp(15px, 1.5vw, 18px);
+  line-height: 1.6;
+  color: rgba(234, 243, 255, 0.84);
+  text-shadow: 0 1px 16px rgba(4, 18, 32, 0.5);
+}
+
+.feat-note {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 28px 0 0;
   font-family: var(--mono);
   font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #f2cd8a;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(242, 205, 138, 0.34);
-  padding: 5px 11px;
-  border-radius: 999px;
+  color: rgba(234, 243, 255, 0.62);
 }
 
-.feat-slide h2 {
-  margin-top: 20px;
-  font-size: clamp(23px, 2.7vw, 31px);
-  font-weight: 650;
-  color: #fff;
-  max-width: 26ch;
+.feat-live {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e9b65a;
+  box-shadow: 0 0 0 4px rgba(233, 182, 90, 0.18);
 }
 
-.feat-slide p {
-  margin-top: 12px;
-  font-size: 15.5px;
-  line-height: 1.62;
-  color: rgba(231, 242, 255, 0.84);
-  max-width: 54ch;
+.feat-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 6;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.12);
 }
 
-.feat-foot {
-  margin-top: auto;
-  padding-top: 22px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: rgba(233, 242, 255, 0.62);
-}
-
-.feat-controls {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 4px;
-}
-
-.feat-arrow {
-  width: 42px;
-  height: 42px;
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  font: inherit;
-  font-size: 17px;
-  color: var(--navy);
-  background: #fff;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  cursor: pointer;
-  box-shadow: 0 10px 24px rgba(16, 48, 84, 0.08);
-  transition: background 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
-}
-
-.feat-arrow:hover:not(:disabled) {
-  background: #eaf4ff;
-  transform: translateY(-1px);
-}
-
-.feat-arrow:disabled {
-  opacity: 0.38;
-  cursor: default;
-  box-shadow: none;
-}
-
-.feat-progress {
-  flex: 1;
-  height: 4px;
-  border-radius: 999px;
-  background: #e3eefb;
-  overflow: hidden;
-}
-
-.feat-progress span {
+.feat-bar span {
   display: block;
   width: 0;
   height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--navy-soft), #e9b65a);
-  transition: width 0.2s ease;
+  background: linear-gradient(90deg, #e9b65a, #ffd79a);
+  transition: width 0.25s ease;
+}
+
+.feat-hud {
+  position: absolute;
+  right: 20px;
+  bottom: 18px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .feat-count {
+  padding: 8px 12px;
   font-family: var(--mono);
   font-size: 12px;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-  white-space: nowrap;
+  letter-spacing: 0.1em;
+  color: rgba(234, 243, 255, 0.8);
+  background: rgba(6, 26, 44, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  backdrop-filter: blur(8px);
 }
 
-.feat-hint {
-  margin-top: 10px;
-  font-size: 12.5px;
-  color: var(--muted);
+.feat-arrow {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  font: inherit;
+  font-size: 15px;
+  color: #fff;
+  background: rgba(6, 26, 44, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 50%;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.feat-arrow:hover:not(:disabled) {
+  background: #e9b65a;
+  color: #061a2c;
+}
+
+.feat-arrow:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+
+.feat-rail {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transform: translateY(-50%);
+}
+
+.feat-rail button {
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.3);
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.feat-rail button.is-on {
+  background: #e9b65a;
+  transform: scale(1.5);
+  box-shadow: 0 0 0 3px rgba(233, 182, 90, 0.18);
+}
+
+@keyframes feat-zoom {
+  from { transform: scale(1.04); }
+  to { transform: scale(1); }
+}
+
+@media (max-width: 900px), (max-height: 700px) {
+  .feat-rail {
+    display: none;
+  }
 }
 
 @media (max-width: 640px) {
-  /* One card fills the screen, so a fade at the right edge would look like a cut card. */
-  .feat-deck {
-    gap: 12px;
-    mask-image: none;
-    -webkit-mask-image: none;
+  #view-features {
+    margin-top: -16px;
+    margin-bottom: -48px;
   }
 
-  .feat-slide {
-    flex-basis: 100%;
-    min-height: 316px;
-    padding: 24px 22px 20px;
-    border-radius: 20px;
+  .feat-scrim {
+    background:
+      linear-gradient(180deg, rgba(4, 18, 32, 0.55) 0%, rgba(4, 18, 32, 0.3) 26%, rgba(4, 18, 32, 0.88) 70%, rgba(4, 18, 32, 0.97) 100%);
+  }
+
+  .feat-big {
+    top: 14px;
+    right: 12px;
+    font-size: clamp(88px, 26vw, 132px);
+  }
+
+  .feat-body {
+    padding: 0 20px 96px;
   }
 
   .feat-slide h2 {
-    margin-top: 16px;
+    margin-top: 12px;
+    font-size: clamp(28px, 8.2vw, 38px);
   }
 
-  .feat-slide p {
+  .feat-text {
+    margin-top: 12px;
     font-size: 15px;
   }
 
-  .feat-slide::after {
-    right: 10px;
-    bottom: -26px;
-    font-size: 118px;
+  .feat-note {
+    margin-top: 20px;
   }
 
-  .feat-count {
-    font-size: 11px;
+  .feat-hud {
+    right: 12px;
+    bottom: 12px;
+  }
+
+  .feat-arrow {
+    width: 36px;
+    height: 36px;
   }
 }
 
@@ -2187,8 +2274,13 @@ input[type='file']::file-selector-button:hover { background: #eaf4ff; }
     scroll-behavior: auto;
   }
 
+  .feat-media {
+    animation: none;
+  }
+
   .feat-arrow,
-  .feat-progress span {
+  .feat-bar span,
+  .feat-rail button {
     transition: none;
   }
 }
