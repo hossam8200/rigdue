@@ -2029,8 +2029,9 @@ body.feat-open {
   inset: 0;
   z-index: 1;
   background:
-    linear-gradient(90deg, rgba(4, 18, 32, 0.96) 0%, rgba(4, 18, 32, 0.9) 30%, rgba(4, 18, 32, 0.55) 62%, rgba(4, 18, 32, 0.18) 100%),
-    linear-gradient(180deg, rgba(4, 18, 32, 0.55) 0%, rgba(4, 18, 32, 0) 30%, rgba(4, 18, 32, 0.62) 100%);
+    radial-gradient(130% 100% at 50% 42%, rgba(4, 18, 32, 0) 42%, rgba(4, 18, 32, 0.6) 100%),
+    linear-gradient(90deg, rgba(4, 18, 32, 0.82) 0%, rgba(4, 18, 32, 0.6) 38%, rgba(4, 18, 32, 0.24) 74%, rgba(4, 18, 32, 0.12) 100%),
+    linear-gradient(180deg, rgba(4, 18, 32, 0.45) 0%, rgba(4, 18, 32, 0.1) 32%, rgba(4, 18, 32, 0.55) 100%);
 }
 
 .feat-big {
@@ -2050,9 +2051,16 @@ body.feat-open {
 .feat-body {
   position: relative;
   z-index: 3;
-  width: min(1120px, 100%);
-  margin: 0 auto;
-  padding: 0 24px clamp(88px, 12vh, 120px);
+  width: min(760px, calc(100% - 48px));
+  margin: 0 auto clamp(46px, 8vh, 84px);
+  padding: 28px 32px 24px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: linear-gradient(160deg, rgba(8, 31, 52, 0.78) 0%, rgba(5, 20, 34, 0.66) 100%);
+  box-shadow: 0 30px 80px rgba(2, 10, 20, 0.38);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: feat-rise 0.7s ease-out both;
 }
 
 .feat-kicker {
@@ -2079,8 +2087,8 @@ body.feat-open {
 
 .feat-slide h2 {
   max-width: 22ch;
-  margin: 16px 0 0;
-  font-size: clamp(30px, 4.4vw, 56px);
+  margin: 14px 0 0;
+  font-size: clamp(28px, 3.4vw, 46px);
   font-weight: 720;
   line-height: 1.02;
   letter-spacing: -0.035em;
@@ -2213,8 +2221,13 @@ body.feat-open {
 }
 
 @keyframes feat-zoom {
-  from { transform: scale(1.04); }
-  to { transform: scale(1); }
+  from { opacity: 0.55; transform: scale(1.05); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes feat-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @media (max-width: 900px), (max-height: 700px) {
@@ -2241,12 +2254,15 @@ body.feat-open {
   }
 
   .feat-body {
-    padding: 0 20px 96px;
+    width: calc(100% - 28px);
+    margin-bottom: 74px;
+    padding: 20px 20px 18px;
+    border-radius: 18px;
   }
 
   .feat-slide h2 {
     margin-top: 12px;
-    font-size: clamp(28px, 8.2vw, 38px);
+    font-size: clamp(26px, 7.6vw, 34px);
   }
 
   .feat-text {
@@ -2274,7 +2290,8 @@ body.feat-open {
     scroll-behavior: auto;
   }
 
-  .feat-media {
+  .feat-media,
+  .feat-body {
     animation: none;
   }
 
