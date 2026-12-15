@@ -255,6 +255,24 @@ const FEATURES = [
   },
 ];
 
+// Each slide ends with a link to the screen where that feature lives.
+const CTA = {
+  check: { go: '#check', label: 'Check a carrier' },
+  account: { go: '#account', label: 'Open your account' },
+  checklists: { go: '#checklists', label: 'Open the checklists' },
+  insurance: { go: '/insurance', label: 'Open the insurance filing page' },
+  rules: { go: '#rules', label: 'Open the rule set' },
+};
+// One key per feature, in the same order as FEATURES.
+const CTA_KEYS = [
+  'check', 'check', 'check', 'account', 'check', 'check',
+  'account', 'account', 'account', 'account', 'account', 'account',
+  'check', 'checklists', 'account', 'account', 'account', 'account',
+  'account', 'account', 'check', 'account', 'account', 'check',
+  'insurance', 'rules', 'check', 'account', 'account', 'account',
+  'rules', 'check', 'check', 'check', 'check', 'check',
+];
+
 const deck = document.getElementById('feat-deck');
 const topbar = document.querySelector('.topbar');
 
@@ -263,18 +281,26 @@ if (deck && FEATURES.length) {
     String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const pad = (n) => String(n).padStart(2, '0');
   const total = FEATURES.length;
+  // Small 800px copy for phones, full 1392px copy for wide screens. The browser picks one.
+  const media = (slug) =>
+    `src="/img/features/sm/${slug}.jpg" srcset="/img/features/sm/${slug}.jpg 800w, /img/features/${slug}.jpg 1392w" sizes="100vw"`;
 
   deck.innerHTML = FEATURES.map((feature, i) => {
     const label = `${i + 1} of ${total}: ${esc(feature.title)}`;
+    const cta = CTA[CTA_KEYS[i]] || CTA.check;
+    const first = i === 0;
     return `<article class="feat-slide" data-index="${pad(i + 1)}" role="group" aria-roledescription="slide" aria-label="${label}">
-        <img class="feat-media" src="/img/features/${feature.img}.jpg" alt="${esc(feature.alt)}" width="1392" height="752" loading="${i < 2 ? 'eager' : 'lazy'}" decoding="async" />
+        <img class="feat-media" ${media(feature.img)} alt="${esc(feature.alt)}" width="1392" height="752" loading="${first ? 'eager' : 'lazy'}"${first ? ' fetchpriority="high"' : ''} decoding="async" />
         <span class="feat-scrim" aria-hidden="true"></span>
         <span class="feat-big" aria-hidden="true">${pad(i + 1)}</span>
         <div class="feat-body">
           <p class="feat-kicker"><span class="feat-tag">${esc(feature.tag)}</span><span class="feat-of">Feature ${pad(i + 1)} / ${total}</span></p>
           <h2>${esc(feature.title)}</h2>
           <p class="feat-text">${esc(feature.text)}</p>
-          <p class="feat-note"><span class="feat-live" aria-hidden="true"></span>Live in Rigdue</p>
+          <div class="feat-foot">
+            <p class="feat-note"><span class="feat-live" aria-hidden="true"></span>Live in Rigdue</p>
+            <a class="feat-cta" href="${cta.go}">${esc(cta.label)} <span aria-hidden="true">→</span></a>
+          </div>
         </div>
       </article>`;
   }).join('');
@@ -285,6 +311,15 @@ if (deck && FEATURES.length) {
   const next = document.getElementById('feat-next');
   const rail = document.getElementById('feat-rail');
   const stage = document.getElementById('feat-stage');
+  const menuBtn = document.getElementById('feat-menu-btn');
+  const menu = document.getElementById('feat-menu');
+  const menuList = document.getElementById('feat-menu-list');
+  const menuClose = document.getElementById('feat-menu-close');
+  const intro = document.getElementById('feat-intro');
+  const introStart = document.getElementById('feat-intro-start');
+  const hint = document.getElementById('feat-hint');
+  const live = document.getElementById('feat-live');
+  const view = stage?.closest('[id^="view-"]');
 
   if (rail) {
     rail.innerHTML = FEATURES.map(
@@ -292,9 +327,16 @@ if (deck && FEATURES.length) {
         `<button type="button" tabindex="-1" aria-hidden="true" data-go="${i}" aria-label="Go to ${esc(feature.title)}"></button>`
     ).join('');
   }
+  if (menuList) {
+    menuList.innerHTML = FEATURES.map(
+      (feature, i) =>
+        `<li><a href="#features/${pad(i + 1)}" data-go-slide="${i}"><span class="feat-menu-num" aria-hidden="true">${pad(i + 1)}</span><span class="feat-menu-tag">${esc(feature.tag)}</span><span class="feat-menu-name">${esc(feature.title)}</span></a></li>`
+    ).join('');
+  }
 
   const slides = Array.from(deck.querySelectorAll('.feat-slide'));
   const dots = rail ? Array.from(rail.children) : [];
+  const menuItems = menuList ? Array.from(menuList.querySelectorAll('[data-go-slide]')) : [];
 
   // The deck fills the screen below the top bar, whatever its height is on this screen.
   const fit = () => {
@@ -305,21 +347,89 @@ if (deck && FEATURES.length) {
     stage.style.setProperty('--feat-h', `${height}px`);
   };
 
+  const isVisible = () => !view || !view.hidden;
+
   const currentIndex = () => {
     const height = deck.clientHeight || 1;
     return Math.min(total - 1, Math.max(0, Math.round(deck.scrollTop / height)));
   };
 
+  // "#features/07" opens slide 7. Plain "#features" has no slide part.
+  const indexFromHash = () => {
+    const match = (window.location.hash || '').match(/^#features\/(\d{1,2})$/);
+    if (!match) return -1;
+    const n = Number(match[1]);
+    return n >= 1 && n <= total ? n - 1 : -1;
+  };
+
+  const jump = (index, smooth) => {
+    const top = Math.max(0, Math.min(total - 1, index)) * deck.clientHeight;
+    if (smooth) {
+      deck.scrollTo({ top, behavior: 'smooth' });
+      return;
+    }
+    const before = deck.style.scrollBehavior;
+    deck.style.scrollBehavior = 'auto';
+    deck.scrollTop = top;
+    deck.style.scrollBehavior = before;
+  };
+
+  // Load the photo of the current slide and its two neighbours. The other 33 wait.
+  const warm = (index) => {
+    [index - 1, index, index + 1].forEach((i) => {
+      const img = slides[i]?.querySelector('img');
+      if (img && img.loading === 'lazy') img.loading = 'eager';
+    });
+  };
+
   let frame = 0;
+  let shown = -1;
+  let introDone = false;
   const update = () => {
     frame = 0;
     const index = currentIndex();
     const ratio = (index + 1) / total;
     if (bar) bar.style.width = `${(ratio * 100).toFixed(2)}%`;
     if (count) count.textContent = `${pad(index + 1)} / ${total}`;
-    if (prev) prev.disabled = index === 0;
-    if (next) next.disabled = index === total - 1;
+    if (prev) {
+      prev.disabled = index === 0;
+      prev.setAttribute('aria-label', index === 0 ? 'Previous feature' : `Previous feature: ${FEATURES[index - 1].title}`);
+    }
+    if (next) {
+      next.disabled = index === total - 1;
+      next.setAttribute(
+        'aria-label',
+        index === total - 1 ? 'Next feature' : `Next feature: ${FEATURES[index + 1].title}`
+      );
+    }
     dots.forEach((dot, i) => dot.classList.toggle('is-on', i === index));
+    menuItems.forEach((item, i) => {
+      item.classList.toggle('is-on', i === index);
+      if (i === index) item.setAttribute('aria-current', 'true');
+      else item.removeAttribute('aria-current');
+    });
+    // Only the slide on screen can be read and reached by the keyboard.
+    slides.forEach((slide, i) => {
+      const off = i !== index;
+      slide.inert = off;
+      slide.setAttribute('aria-hidden', off ? 'true' : 'false');
+    });
+    if (stage) stage.classList.toggle('is-moved', index > 0);
+    if (index > 0 && !introDone) hideIntro();
+    if (index === shown) return;
+    shown = index;
+    warm(index);
+    if (live && isVisible()) live.textContent = `Feature ${index + 1} of ${total}: ${FEATURES[index].title}.`;
+    if (isVisible()) {
+      const want = `#features/${pad(index + 1)}`;
+      if (window.location.hash !== want) {
+        try {
+          window.history.replaceState(null, '', want);
+        } catch {
+          /* Some sandboxed frames block history changes. The deck still works. */
+        }
+      }
+    }
   };
 
   const queue = () => {
@@ -331,8 +441,9 @@ if (deck && FEATURES.length) {
     deck.scrollTo({ top: index * deck.clientHeight, behavior: 'smooth' });
   };
 
+  // Long jumps (menu, Home, End) land at once. Smooth scrolling across 30 snaps is slow.
   const goTo = (index) => {
-    deck.scrollTo({ top: index * deck.clientHeight, behavior: 'smooth' });
+    jump(index, false);
   };
 
   prev?.addEventListener('click', () => move(-1));
@@ -342,14 +453,119 @@ if (deck && FEATURES.length) {
     if (dot) goTo(Number(dot.dataset.go));
   });
 
+  // The intro veil shows once per visit, until the visitor starts or scrolls.
+  const introSeen = () => {
+    try {
+      return window.sessionStorage.getItem('rigdue-feat-intro') === '1';
+    } catch {
+      return false;
+    }
+  };
+  const hideIntro = () => {
+    if (!intro || introDone) return;
+    introDone = true;
+    intro.classList.add('is-gone');
+    try {
+      window.sessionStorage.setItem('rigdue-feat-intro', '1');
+    } catch {
+      /* Storage is blocked. Hide it for this visit only. */
+    }
+    window.setTimeout(() => {
+      if (intro) intro.hidden = true;
+    }, 420);
+  };
+  const showIntro = () => {
+    if (!intro) return;
+    if (introSeen() || !isVisible() || currentIndex() > 0) {
+      intro.hidden = true;
+      introDone = true;
+      return;
+    }
+    introDone = false;
+    intro.hidden = false;
+    intro.classList.remove('is-gone');
+  };
+  introStart?.addEventListener('click', () => {
+    hideIntro();
+    deck.focus({ preventScroll: true });
+  });
+  // A click anywhere on the veil or a wheel turn also starts the tour.
+  intro?.addEventListener('click', (event) => {
+    if (event.target === introStart) return;
+    hideIntro();
+    deck.focus({ preventScroll: true });
+  });
+  intro?.addEventListener('wheel', hideIntro, { passive: true });
+
+  // The jump menu lists all features in one place.
+  const menuOpen = () => !!menu && !menu.hidden;
+  const focusables = () =>
+    menu ? Array.from(menu.querySelectorAll('a[href], button:not([disabled])')).filter((el) => el.offsetParent !== null) : [];
+  const openMenu = () => {
+    if (!menu) return;
+    menu.hidden = false;
+    menuBtn?.setAttribute('aria-expanded', 'true');
+    (menuClose || focusables()[0])?.focus();
+  };
+  const closeMenu = (refocus) => {
+    if (!menu || menu.hidden) return;
+    menu.hidden = true;
+    menuBtn?.setAttribute('aria-expanded', 'false');
+    if (refocus) menuBtn?.focus();
+  };
+  menuBtn?.addEventListener('click', () => (menuOpen() ? closeMenu(true) : openMenu()));
+  menuClose?.addEventListener('click', () => closeMenu(true));
+  menu?.addEventListener('click', (event) => {
+    if (event.target === menu) {
+      closeMenu(true);
+      return;
+    }
+    const link = event.target.closest('a[data-go-slide]');
+    if (!link) return;
+    event.preventDefault();
+    const index = Number(link.dataset.goSlide);
+    closeMenu(false);
+    if (!isVisible()) return;
+    jump(index, false);
+    deck.focus({ preventScroll: true });
+  });
+  menu?.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab') return;
+    const items = focusables();
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
   deck.addEventListener('scroll', queue, { passive: true });
   window.addEventListener('resize', () => {
     fit();
     update();
   });
+  window.addEventListener('hashchange', () => {
+    if (!isVisible()) return;
+    if (!/^#features(\/\d{1,2})?$/.test(window.location.hash)) return;
+    const want = indexFromHash();
+    if (want >= 0) {
+      jump(want, false);
+      update();
+    }
+  });
   document.addEventListener('keydown', (event) => {
-    const view = stage?.closest('[id^="view-"]');
-    if (view && view.hidden) return;
+    if (!isVisible()) return;
+    if (event.key === 'Escape' && menuOpen()) {
+      event.preventDefault();
+      closeMenu(true);
+      return;
+    }
+    if (menuOpen()) return;
     const tag = (event.target.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
     if (event.key === 'ArrowDown' || event.key === 'PageDown') {
@@ -371,22 +587,45 @@ if (deck && FEATURES.length) {
   });
 
   // The view starts hidden, so measure again the moment it is shown.
-  if (stage && 'MutationObserver' in window) {
-    const view = stage.closest('[id^="view-"]');
-    if (view) {
-      const syncBody = () => document.body.classList.toggle('feat-open', !view.hidden);
-      new MutationObserver(() => {
-        syncBody();
-        if (!view.hidden) {
-          fit();
-          update();
-        }
-      }).observe(view, { attributes: true, attributeFilter: ['hidden'] });
+  if (stage && view && 'MutationObserver' in window) {
+    const syncBody = () => document.body.classList.toggle('feat-open', !view.hidden);
+    new MutationObserver(() => {
       syncBody();
-    }
+      if (!view.hidden) {
+        fit();
+        const want = indexFromHash();
+        if (want >= 0) jump(want, false);
+        update();
+        showIntro();
+      } else {
+        closeMenu(false);
+      }
+    }).observe(view, { attributes: true, attributeFilter: ['hidden'] });
+    syncBody();
   }
   if (topbar && 'ResizeObserver' in window) new ResizeObserver(fit).observe(topbar);
 
   fit();
+  // A direct load of "#features/31" opens slide 31 before the first update writes the hash.
+  if (isVisible()) {
+    const start = indexFromHash();
+    if (start >= 0) jump(start, false);
+  }
   update();
+  showIntro();
+}
+
+// About page: each feature name links to its slide.
+if (document.querySelector('#view-about .about-list')) {
+  const links = document.querySelectorAll('#view-about .about-list li > b');
+  links.forEach((b, i) => {
+    if (i >= FEATURES.length) return;
+    if (b.querySelector('a')) return;
+    const a = document.createElement('a');
+    a.href = `#features/${String(i + 1).padStart(2, '0')}`;
+    a.textContent = b.textContent.replace(/\.$/, '');
+    b.textContent = '';
+    b.appendChild(a);
+    b.appendChild(document.createTextNode('.'));
+  });
 }

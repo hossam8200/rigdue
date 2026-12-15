@@ -8,7 +8,7 @@
       name="description"
       content="Enter a USDOT number and see which compliance items are late, which expire in the next 90 days, and what to do about each one."
     />
-    <link rel="stylesheet" href="/styles.css?v=20261214e" />
+    <link rel="stylesheet" href="/styles.css?v=20261215b" />
     <link rel="stylesheet" href="/insurance.css?v=20261210c" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312324a'/%3E%3Cpath d='M9 21V13h9l4 4v4h-3' stroke='%23e9b65a' stroke-width='2' fill='none'/%3E%3Ccircle cx='12' cy='21' r='1.8' fill='%23e9b65a'/%3E%3Ccircle cx='19' cy='21' r='1.8' fill='%23e9b65a'/%3E%3C/svg%3E" />
   </head>
@@ -571,13 +571,48 @@
             tabindex="0"
             role="region"
             aria-roledescription="carousel"
-            aria-label="Rigdue features — 36 slides. Scroll or use the arrow keys."
+            aria-label="Rigdue features — 36 slides. Scroll, swipe or use the arrow keys."
           ></div>
 
           <div class="feat-bar" aria-hidden="true"><span id="feat-progress"></span></div>
 
+          <header class="feat-chrome">
+            <p class="feat-chrome-title">Features &amp; Capabilities</p>
+            <p class="feat-chrome-sub">Rigdue · 36 things one list does</p>
+          </header>
+
+          <div class="feat-intro" id="feat-intro" hidden>
+            <div class="feat-intro-card">
+              <p class="feat-intro-eyebrow">Rigdue features</p>
+              <p class="feat-intro-title">Features &amp; Capabilities</p>
+              <p class="feat-intro-text">36 things Rigdue does for a small carrier. Each one fills the screen.</p>
+              <button class="feat-intro-start" id="feat-intro-start" type="button">
+                Start the tour <span aria-hidden="true">↓</span>
+              </button>
+            </div>
+          </div>
+
+          <button class="feat-menu-btn" id="feat-menu-btn" type="button" aria-expanded="false" aria-controls="feat-menu">
+            <span aria-hidden="true">☰</span> All features
+          </button>
+
+          <div class="feat-menu" id="feat-menu" role="dialog" aria-modal="true" aria-label="All 36 features" hidden>
+            <div class="feat-menu-head">
+              <div>
+                <p class="feat-menu-title">Features &amp; Capabilities</p>
+                <p class="feat-menu-sub">Pick one to jump to its slide.</p>
+              </div>
+              <button class="feat-menu-close" id="feat-menu-close" type="button" aria-label="Close the feature list">
+                <span aria-hidden="true">×</span>
+              </button>
+            </div>
+            <ol class="feat-menu-list" id="feat-menu-list"></ol>
+          </div>
+
+          <p class="feat-hint" id="feat-hint" aria-hidden="true">Scroll or swipe <span>↓</span></p>
+
           <div class="feat-hud">
-            <p class="feat-count" id="feat-count" role="status" aria-live="polite">01 / 36</p>
+            <p class="feat-count" id="feat-count" aria-hidden="true">01 / 36</p>
             <button class="feat-arrow" type="button" id="feat-prev" aria-label="Previous feature">
               <span aria-hidden="true">↑</span>
             </button>
@@ -587,6 +622,7 @@
           </div>
 
           <div class="feat-rail" id="feat-rail" aria-hidden="true"></div>
+          <p class="feat-sr" id="feat-live" role="status" aria-live="polite" aria-atomic="true"></p>
         </div>
       </div>
 
@@ -821,7 +857,7 @@
       <p class="muted">Informational tool. Not legal advice. Not affiliated with or endorsed by FMCSA or DOT.</p>
     </footer>
 
-    <script src="/app.js?v=20261213" type="module"></script>
-    <script src="/features.js?v=20261214c" type="module"></script>
+    <script src="/app.js?v=20261215a" type="module"></script>
+    <script src="/features.js?v=20261215b" type="module"></script>
   </body>
 </html>

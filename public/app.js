@@ -2310,7 +2310,7 @@ const VIEW_HASH = {
 function currentView() {
   const hash = window.location.hash;
   if (hash === '#about') return 'about';
-  if (hash === '#features') return 'features';
+  if (hash === '#features' || /^#features\/\d{1,2}$/.test(hash)) return 'features';
   if (hash === '#about-us') return 'aboutus';
   if (hash === '#checklists') return 'checklists';
   if (hash === '#rules') return 'rules';
