@@ -191,6 +191,8 @@ function renderReport(report, { scroll = true } = {}) {
   }
 
   $('#report').hidden = false;
+  // A slide link such as "#check/drivers" asked for one tab. Open it on the first report.
+  if (pendingTab) selectTab(pendingTab);
   if (scroll) $('#report').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -1539,6 +1541,8 @@ async function loadAccount() {
     }
 
     await Promise.all([loadDocuments(), loadShare()]);
+    // The panels are filled now (carrier pickers, file list). A deep link scrolls once more.
+    scrollToAccountSection();
   } catch {
     /* the panel keeps what it had */
   }
@@ -1719,6 +1723,8 @@ function paintAccount() {
   if (signedOut) signedOut.hidden = Boolean(user);
   if (signedIn) signedIn.hidden = !user;
   if (!user) return;
+  // A sign-in that came from "#account/team" should still land on that panel.
+  window.setTimeout(scrollToAccountSection, 120);
   $('#account-email').textContent = user.email;
   const since = user.createdAt ? String(user.createdAt).slice(0, 10) : '';
   $('#account-since').textContent = since ? 'Member since ' + fmtDate(since) : '';
@@ -2307,15 +2313,35 @@ const VIEW_HASH = {
   rules: '#rules',
 };
 
+// Report tabs and account panels that a feature slide can link straight to.
+const REPORT_TABS = ['overview', 'calendar', 'records', 'drivers', 'csa', 'equipment', 'cost'];
+const ACCOUNT_SECTIONS = ['calendar', 'team', 'email', 'files', 'broker', 'binder', 'password', 'changes'];
+let pendingTab = null;
+
 function currentView() {
   const hash = window.location.hash;
   if (hash === '#about') return 'about';
-  if (hash === '#features' || /^#features\/\d{1,2}$/.test(hash)) return 'features';
   if (hash === '#about-us') return 'aboutus';
-  if (hash === '#checklists') return 'checklists';
+  if (/^#checklists(\/(driver|audit))?$/.test(hash)) return 'checklists';
   if (hash === '#rules') return 'rules';
-  if (hash === '#account' || /^#(reset|verify|invite|login)=/.test(hash)) return 'account';
+  if (hash === '#account' || /^#account\/[a-z]+$/.test(hash) || /^#(reset|verify|invite|login)=/.test(hash)) return 'account';
+  if (hash === '#features' || /^#features\/\d{1,2}$/.test(hash)) return 'features';
+  // A share link like /features/31 (the Worker puts that slide in the preview card) opens the tour.
+  // An explicit hash (for example #rules from the menu) still wins over the path.
+  if (!hash && /^\/features\/\d{1,2}\/?$/.test(window.location.pathname)) return 'features';
+  const feat = new URLSearchParams(window.location.search).get('feat');
+  if (!hash && /^\d{1,2}$/.test(feat || '')) return 'features';
   return 'app';
+}
+
+// The slide button for an account panel lands on that panel, not the top of a long page.
+function scrollToAccountSection() {
+  const match = window.location.hash.match(/^#account\/([a-z]+)$/);
+  if (!match || !ACCOUNT_SECTIONS.includes(match[1])) return;
+  const el = document.getElementById('sec-' + match[1]);
+  if (!el || el.offsetParent === null) return;
+  const top = el.getBoundingClientRect().top + window.scrollY - 78;
+  window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
 }
 
 function applyRoute() {
@@ -2329,8 +2355,36 @@ function applyRoute() {
     else link.removeAttribute('aria-current');
   });
 
+  const hash = window.location.hash;
+  const tabMatch = hash.match(/^#check\/([a-z]+)$/);
+  const tab = tabMatch && REPORT_TABS.includes(tabMatch[1]) ? tabMatch[1] : null;
+  let landsOnTarget = false;
+
+  // "#check/drivers" opens that report tab. Before a carrier is looked up, the tab is remembered
+  // and opens as soon as the report appears.
+  if (view === 'app') {
+    pendingTab = tab;
+    if (tab && state.report) {
+      const report = $('#report');
+      if (report && !report.hidden) {
+        selectTab(tab);
+        const top = report.getBoundingClientRect().top + window.scrollY - 78;
+        window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+        landsOnTarget = true;
+      }
+    }
+  }
+
+  // "#account/files" opens the account view, scrolled to that panel once it paints.
+  if (view === 'account' && /^#account\/[a-z]+$/.test(hash)) {
+    const el = document.getElementById('sec-' + hash.split('/')[1]);
+    if (el && el.offsetParent !== null) landsOnTarget = true;
+    window.setTimeout(scrollToAccountSection, 80);
+    window.setTimeout(scrollToAccountSection, 420);
+  }
+
   if (view === 'rules') loadRules();
-  if (window.__rigdueRouted) window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (window.__rigdueRouted && !landsOnTarget) window.scrollTo({ top: 0, behavior: 'smooth' });
   window.__rigdueRouted = true;
 }
 

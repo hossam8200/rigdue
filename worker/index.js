@@ -5,6 +5,7 @@ import { fetchCarrierFromFmcsa, searchCarriersByName } from './fmcsa.js';
 import { fetchDieselPrice } from './fuel.js';
 import { buildEquipment, lookupVin, VIN_RE } from './equipment.js';
 import { fetchSms } from './sms.js';
+import { FEATURE_META } from './features-meta.js';
 import {
   SESSION_COOKIE,
   SESSION_DAYS,
@@ -1664,10 +1665,62 @@ async function handleRequest(request, env) {
     return html(buildDriverPage(driverPageMatch[1], { driver, carrier: record.carrier }));
   }
 
+  // A shared feature link: /features/31. The part after # never reaches the server, so this
+  // path lets the Worker put that slide's title, text and photo in the link preview card.
+  // (/ and /index.html are served straight from the asset cache, so the path is what reaches us.)
+  const featPath = url.pathname.match(/^\/features\/(\d{1,2})\/?$/);
+  const featQuery = (url.pathname === '/' || url.pathname === '/index.html') && request.method === 'GET' ? url.searchParams.get('feat') : null;
+  if (request.method === 'GET' && (featPath || featQuery)) {
+    const raw = featPath ? featPath[1] : featQuery;
+    const n = /^\d{1,2}$/.test(raw || '') ? Number(raw) : 0;
+    if (n >= 1 && n <= FEATURE_META.length) {
+      // Ask for "/", not "/index.html": the asset router redirects /index.html to /.
+      const asset = await env.ASSETS.fetch(new Request(new URL('/', url.origin), request));
+      if (asset.status === 200) {
+        const page = injectFeatureMeta(await asset.text(), n, url.origin);
+        return new Response(page, {
+          status: 200,
+          headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' },
+        });
+      }
+    }
+  }
+
   const asset = await env.ASSETS.fetch(request);
   if (asset.status === 404 && request.method === 'GET') {
     const fallback = await env.ASSETS.fetch(new Request(new URL('/', url.origin), request));
     if (fallback.status === 200) return fallback;
   }
   return asset;
+}
+
+// Put one feature in the page head so a link preview (WhatsApp, LinkedIn, Slack) shows which
+// slide it is before the click. The rest of the page is unchanged.
+function injectFeatureMeta(page, n, origin) {
+  const f = FEATURE_META[n - 1];
+  const esc = (value) =>
+    String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const title = `${f.title} — Rigdue features`;
+  const short = f.text.length > 200 ? f.text.slice(0, 200).replace(/\s+\S*$/, '') + '…' : f.text;
+  const desc = `${short} Feature ${n} of ${FEATURE_META.length} in Rigdue.`;
+  const pageUrl = `${origin}/features/${n}`;
+  const image = `${origin}/img/features/${f.img}.jpg`;
+  let out = page.replace(/<title>[\s\S]*?<\/title>/i, `<title>${esc(title)}</title>`);
+  const meta = (key, value, attr = 'property') => {
+    const re = new RegExp(`<meta\\b[^>]*(?:name|property)="${key}"[^>]*>`, 'i');
+    if (re.test(out)) out = out.replace(re, `<meta ${attr}="${key}" content="${esc(value)}" />`);
+  };
+  meta('description', desc, 'name');
+  meta('og:title', title);
+  meta('og:description', desc);
+  meta('og:url', pageUrl);
+  meta('og:image', image);
+  meta('twitter:title', title, 'name');
+  meta('twitter:description', desc, 'name');
+  meta('twitter:image', image, 'name');
+  // The preload hint points at the first slide by default; point it at this slide.
+  out = out
+    .replaceAll('/img/features/sm/01-readiness-score.jpg', `/img/features/sm/${f.img}.jpg`)
+    .replaceAll('/img/features/01-readiness-score.jpg', `/img/features/${f.img}.jpg`);
+  return out;
 }

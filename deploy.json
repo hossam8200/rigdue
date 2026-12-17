@@ -11,7 +11,8 @@
     { "name": "worker/equipment.js", "type": "esm", "path": "worker/equipment.js" },
     { "name": "worker/fuel.js", "type": "esm", "path": "worker/fuel.js" },
     { "name": "worker/auth.js", "type": "esm", "path": "worker/auth.js" },
-    { "name": "worker/calendar.js", "type": "esm", "path": "worker/calendar.js" }
+    { "name": "worker/calendar.js", "type": "esm", "path": "worker/calendar.js" },
+    { "name": "worker/features-meta.js", "type": "esm", "path": "worker/features-meta.js" }
   ],
   "assetsDirectory": "./public",
   "spa": false

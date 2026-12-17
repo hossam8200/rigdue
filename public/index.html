@@ -8,7 +8,34 @@
       name="description"
       content="Enter a USDOT number and see which compliance items are late, which expire in the next 90 days, and what to do about each one."
     />
-    <link rel="stylesheet" href="/styles.css?v=20261215b" />
+    <meta name="theme-color" content="#061a2c" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Rigdue" />
+    <meta property="og:title" content="Rigdue — FMCSA compliance calendar and readiness report" />
+    <meta
+      property="og:description"
+      content="Enter a USDOT number and see which compliance items are late, which expire in the next 90 days, and what to do about each one."
+    />
+    <meta property="og:url" content="https://rigdue.hossam-8200.workers.dev/" />
+    <meta property="og:image" content="https://rigdue.hossam-8200.workers.dev/img/features/01-readiness-score.jpg" />
+    <meta property="og:image:width" content="1392" />
+    <meta property="og:image:height" content="752" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Rigdue — FMCSA compliance calendar and readiness report" />
+    <meta
+      name="twitter:description"
+      content="Enter a USDOT number and see which compliance items are late, which expire in the next 90 days, and what to do about each one."
+    />
+    <meta name="twitter:image" content="https://rigdue.hossam-8200.workers.dev/img/features/01-readiness-score.jpg" />
+    <link
+      rel="preload"
+      as="image"
+      href="/img/features/sm/01-readiness-score.jpg"
+      imagesrcset="/img/features/sm/01-readiness-score.jpg 800w, /img/features/01-readiness-score.jpg 1392w"
+      imagesizes="100vw"
+      fetchpriority="high"
+    />
+    <link rel="stylesheet" href="/styles.css?v=20261215c" />
     <link rel="stylesheet" href="/insurance.css?v=20261210c" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312324a'/%3E%3Cpath d='M9 21V13h9l4 4v4h-3' stroke='%23e9b65a' stroke-width='2' fill='none'/%3E%3Ccircle cx='12' cy='21' r='1.8' fill='%23e9b65a'/%3E%3Ccircle cx='19' cy='21' r='1.8' fill='%23e9b65a'/%3E%3C/svg%3E" />
   </head>
@@ -316,7 +343,7 @@
             <ul class="account-carriers" id="account-carriers"></ul>
           </section>
 
-          <section class="card account-panel account-block">
+          <section class="card account-panel account-block" id="sec-calendar">
             <div>
               <h2>Calendar subscription</h2>
               <p class="muted small">
@@ -331,7 +358,7 @@
             </div>
           </section>
 
-          <section class="card account-panel account-block">
+          <section class="card account-panel account-block" id="sec-team">
             <div>
               <h2>Share with your team</h2>
               <p class="muted small">
@@ -350,7 +377,7 @@
             <ul class="account-carriers" id="team-list"></ul>
           </section>
 
-          <section class="card account-panel account-block">
+          <section class="card account-panel account-block" id="sec-email">
             <div>
               <h2>Email and data</h2>
               <p class="muted small">
@@ -371,7 +398,7 @@
             </div>
           </section>
 
-          <section class="card account-panel account-block">
+          <section class="card account-panel account-block" id="sec-files">
             <div>
               <h2>Files for your carriers</h2>
               <p class="muted small">
@@ -406,7 +433,7 @@
             </div>
           </section>
 
-          <section class="card account-panel account-block">
+          <section class="card account-panel account-block" id="sec-broker">
             <div>
               <h2>Broker link</h2>
               <p class="muted small">
@@ -426,7 +453,7 @@
             </div>
           </section>
 
-          <section class="card account-panel account-block">
+          <section class="card account-panel account-block" id="sec-binder">
             <div>
               <h2>Audit binder</h2>
               <p class="muted small">
@@ -443,7 +470,7 @@
             </div>
           </section>
 
-          <section class="card account-panel account-block">
+          <section class="card account-panel account-block" id="sec-password">
             <div>
               <h2>Password and devices</h2>
               <p class="muted small">A new password signs out every other device. This one stays signed in.</p>
@@ -469,7 +496,7 @@
             </div>
           </section>
 
-          <section class="card account-block">
+          <section class="card account-block" id="sec-changes">
             <h2>Recent changes</h2>
             <p class="muted small">Who moved which date, newest first.</p>
             <ul class="change-list" id="change-list"></ul>
@@ -564,6 +591,49 @@
       </div>
 
       <div id="view-features" hidden>
+        <section class="feat-fallback" id="feat-fallback" aria-label="All 36 features">
+          <h1>Features &amp; Capabilities</h1>
+          <p class="muted">36 things Rigdue does for a small carrier. Pick a title to open its slide, or use the link to go to that screen.</p>
+          <ol class="feat-fallback-list">
+            <li><b>01 · Report ·</b> <a href="#features/01">Readiness score</a> — A 0–100 score with a Ready / Needs attention / Action needed grade, so the state of the authority is one number before it is twenty rows. <a class="feat-fallback-go" href="#check">Check a carrier</a></li>
+            <li><b>02 · Report ·</b> <a href="#features/02">Severity-ranked gaps</a> — Critical, warning and upcoming items, each with what is wrong, why it costs money, and the concrete next step. <a class="feat-fallback-go" href="#check">Open the gap list</a></li>
+            <li><b>03 · Calendar ·</b> <a href="#features/03">Twelve-month calendar</a> — Every dated obligation for the next year — insurance renewal, MCS-150, UCR, audit window, CDL and medical expiries — in the order they will hit. <a class="feat-fallback-go" href="#check/calendar">Open the 12-month calendar</a></li>
+            <li><b>04 · Drivers ·</b> <a href="#features/04">Driver file tracker</a> — CDL, DOT medical card, annual MVR and Clearinghouse annual query per driver, with days remaining. <a class="feat-fallback-go" href="#check/drivers">Open the driver files</a></li>
+            <li><b>05 · Safety ·</b> <a href="#features/05">Safety (CSA) review</a> — All seven BASICs with the measured rate, FMCSA's own alert flag, the inspections and violations behind it, and the usual cause and fix for each one. <a class="feat-fallback-go" href="#check/csa">Open the Safety (CSA) tab</a></li>
+            <li><b>06 · Report ·</b> <a href="#features/06">Printable snapshot</a> — A one-page PDF-style summary a carrier can hand to a broker, an insurer or a new-entrant auditor. <a class="feat-fallback-go" href="#check">Open the printable snapshot</a></li>
+            <li><b>07 · Account ·</b> <a href="#features/07">Sign in and saved carriers</a> — An account keeps your carriers, entered dates and edits between visits. A password or a one-use email link signs you in; the link needs email delivery. The FMCSA lookup stays open to anyone. <a class="feat-fallback-go" href="#account">Sign in or create an account</a></li>
+            <li><b>08 · Account ·</b> <a href="#features/08">Dashboard</a> — Every carrier you keep in one place, with its score, its next deadline and how many items are already closed. <a class="feat-fallback-go" href="#account">Open your dashboard</a></li>
+            <li><b>09 · Calendar ·</b> <a href="#features/09">Calendar feed</a> — Subscribe once to a private web address and each dated obligation lands in Google, Apple or Outlook calendar, with a reminder 14 days ahead. <a class="feat-fallback-go" href="#account/calendar">Open the calendar feed</a></li>
+            <li><b>10 · Report ·</b> <a href="#features/10">Done tracking</a> — Mark an item done and the score recalculates at once. Show it again if the situation changes. <a class="feat-fallback-go" href="#check">Mark an item done</a></li>
+            <li><b>11 · Team ·</b> <a href="#features/11">Team seats</a> — Invite a partner, bookkeeper or consultant to the same carrier list, as editor or view-only. The invite arrives by email when the site can send mail. <a class="feat-fallback-go" href="#account/team">Invite your team</a></li>
+            <li><b>12 · Team ·</b> <a href="#features/12">Monday digest</a> — One email each Monday with what is due in the next 30 days for each carrier, sent to every account that turns it on. It needs email delivery to send. <a class="feat-fallback-go" href="#account/email">Open the Monday email settings</a></li>
+            <li><b>13 · Records ·</b> <a href="#features/13">Export</a> — The full report as a CSV or JSON file for a broker, an insurer or an accountant. A report opened while signed in is marked &quot;prepared for&quot; that account. <a class="feat-fallback-go" href="#account/email">Open the CSV export</a></li>
+            <li><b>14 · Records ·</b> <a href="#features/14">Printable checklists</a> — The driver qualification file and the new-entrant audit file as sheets you can print and tick off. <a class="feat-fallback-go" href="#checklists">Open the printable checklists</a></li>
+            <li><b>15 · Records ·</b> <a href="#features/15">Change log</a> — Every date you enter or change is recorded, with the old value, the new value and the day. <a class="feat-fallback-go" href="#account/changes">Open the change log</a></li>
+            <li><b>16 · Calendar ·</b> <a href="#features/16">Dated reminders</a> — An email as each deadline comes within 90, 30 and 7 days, once for each deadline. It needs email delivery to send. <a class="feat-fallback-go" href="#account/email">Open the reminder settings</a></li>
+            <li><b>17 · Team ·</b> <a href="#features/17">One owner per carrier</a> — The first account that checks a carrier owns it, and its dates. A second account can read the report; it changes dates only when the owner invites it. <a class="feat-fallback-go" href="#account">Open your account</a></li>
+            <li><b>18 · Records ·</b> <a href="#features/18">Files with the dates</a> — Upload the insurance certificate, medical cards and MVRs to the carrier, up to 1.4 MB each and twenty files per carrier, and keep the proof beside the deadline. <a class="feat-fallback-go" href="#account/files">Upload a file</a></li>
+            <li><b>19 · Filing ·</b> <a href="#features/19">Broker status page</a> — A read-only web page with authority, insurance dates and open items that you can send to a broker, an insurer or a shipper. <a class="feat-fallback-go" href="#account/broker">Make a broker link</a></li>
+            <li><b>20 · Account ·</b> <a href="#features/20">Search, sort and what changed</a> — Find a carrier by name or USDOT, sort by the next deadline, and see what moved since your last visit. <a class="feat-fallback-go" href="#account">Search your carriers</a></li>
+            <li><b>21 · Account ·</b> <a href="#features/21">Search by company name</a> — A new carrier knows its name before its USDOT number, so the public census file can be searched by name and gives back the matching numbers. <a class="feat-fallback-go" href="#check">Search by company name</a></li>
+            <li><b>22 · Drivers ·</b> <a href="#features/22">Driver self-service link</a> — Send one driver a one-use address. They enter their own CDL, medical card, MVR and Clearinghouse dates, and can attach a photo of the card, from a phone. <a class="feat-fallback-go" href="#check/drivers">Send a driver link</a></li>
+            <li><b>23 · Drivers ·</b> <a href="#features/23">Driver file meter</a> — Each driver shows the four file items Rigdue can see, from 0/4 to 4/4, with the missing one named. <a class="feat-fallback-go" href="#check/drivers">Open the driver files</a></li>
+            <li><b>24 · Filing ·</b> <a href="#features/24">Filing check</a> — FMCSA's insurance filing is compared with the insurer and renewal date you entered, and a disagreement is named before it costs the authority. <a class="feat-fallback-go" href="#check/records">Open the filing check</a></li>
+            <li><b>25 · Filing ·</b> <a href="#features/25">Insurance filing page</a> — A plain-English guide to financial responsibility, with a working USDOT check of the coverage on file, the required minimum and the BOC-3 agent. <a class="feat-fallback-go" href="/insurance">Open the insurance filing page</a></li>
+            <li><b>26 · Rules ·</b> <a href="#features/26">Rule review page</a> — Every check with its citation, the date it was last read against the regulation, and what changed since. <a class="feat-fallback-go" href="#rules">Open the rule set</a></li>
+            <li><b>27 · Records ·</b> <a href="#features/27">Audit binder</a> — One printable set — carrier record, open items with the next step, driver dates and the proof on file — in the order an auditor asks. <a class="feat-fallback-go" href="#account/binder">Open the audit binder</a></li>
+            <li><b>28 · Report ·</b> <a href="#features/28">Waiting on someone</a> — Park an item on the insurer or an agent, with a date. It stays in the list and in the score, so parking never hides a deadline. <a class="feat-fallback-go" href="#check">Park an item on someone</a></li>
+            <li><b>29 · Account ·</b> <a href="#features/29">Password and devices</a> — Change the password while signed in, see the signed-in devices, and sign the others out. <a class="feat-fallback-go" href="#account/password">Open password and devices</a></li>
+            <li><b>30 · Records ·</b> <a href="#features/30">Download everything</a> — Every carrier, date, driver and file name in one JSON file, so the records are not locked in. <a class="feat-fallback-go" href="#account/binder">Download everything</a></li>
+            <li><b>31 · Rules ·</b> <a href="#features/31">Twenty-three cited checks</a> — Each item names its source — a regulation or the FMCSA record behind it — so nothing here is an unexplained opinion. <a class="feat-fallback-go" href="#rules">See all cited checks</a></li>
+            <li><b>32 · Safety ·</b> <a href="#features/32">Real CSA data</a> — The measured rate per BASIC, FMCSA's own alert flag, the inspections and violations behind it in plain English, and the defects written up again and again. <a class="feat-fallback-go" href="#check/csa">Open the Safety (CSA) tab</a></li>
+            <li><b>33 · Safety ·</b> <a href="#features/33">Trucks and recalls</a> — The VINs from the carrier's roadside inspections, decoded, with every open NHTSA safety recall on those make, model and year trucks. <a class="feat-fallback-go" href="#check/equipment">Open trucks and recalls</a></li>
+            <li><b>34 · Report ·</b> <a href="#features/34">Tester feedback</a> — Every gap check has a &quot;Something is wrong here&quot; button, and the audit binder has a note box. What a tester sends is saved, with the page and the check, so a wrong date can be fixed from the report itself. <a class="feat-fallback-go" href="#check">Report a wrong check</a></li>
+            <li><b>35 · Report ·</b> <a href="#features/35">Cost per mile</a> — The national diesel price plus your own miles, miles per gallon and other cost, to show fuel cost per mile and the all-in number. Your numbers stay in your browser. <a class="feat-fallback-go" href="#check/cost">Open cost per mile</a></li>
+            <li><b>36 · Data ·</b> <a href="#features/36">Real carrier data</a> — Any USDOT number resolves against the FMCSA public census file and the SAFER snapshot — legal name, USDOT status, operating authority, MCS-150 date, and 24 months of roadside inspections and crashes. <a class="feat-fallback-go" href="#check">Check a USDOT number</a></li>
+          </ol>
+        </section>
+
         <div class="feat-stage" id="feat-stage">
           <div
             class="feat-deck"
@@ -605,6 +675,14 @@
               <button class="feat-menu-close" id="feat-menu-close" type="button" aria-label="Close the feature list">
                 <span aria-hidden="true">×</span>
               </button>
+            </div>
+            <div class="feat-menu-tools">
+              <label class="feat-menu-search">
+                <span class="feat-sr">Search features</span>
+                <input id="feat-menu-search" type="search" placeholder="Search features…" maxlength="60" autocomplete="off" />
+              </label>
+              <div class="feat-tags" id="feat-menu-tags" role="group" aria-label="Filter by tag"></div>
+              <p class="feat-menu-count" id="feat-menu-count" role="status" aria-live="polite"></p>
             </div>
             <ol class="feat-menu-list" id="feat-menu-list"></ol>
           </div>
@@ -654,36 +732,36 @@
             <li><b>Severity-ranked gaps.</b> Critical, warning and upcoming items, each with what is wrong, why it costs money, and the concrete next step.</li>
             <li><b>Twelve-month calendar.</b> Every dated obligation for the next year — insurance renewal, MCS-150, UCR, audit window, CDL and medical expiries — in the order they will hit.</li>
             <li><b>Driver file tracker.</b> CDL, DOT medical card, annual MVR and Clearinghouse annual query per driver, with days remaining.</li>
-            <li><b>Safety (CSA) review.</b> All seven BASICs against FMCSA's alert threshold, with the measured rate, the inspections and violations behind it, and the usual cause and fix for each one.</li>
+            <li><b>Safety (CSA) review.</b> All seven BASICs with the measured rate, FMCSA's own alert flag, the inspections and violations behind it, and the usual cause and fix for each one.</li>
             <li><b>Printable snapshot.</b> A one-page PDF-style summary a carrier can hand to a broker, an insurer or a new-entrant auditor.</li>
-            <li><b>Sign in and saved carriers.</b> An account keeps your carriers, entered dates and edits between visits. A password or a one-use email link both work. The FMCSA lookup stays open to anyone.</li>
+            <li><b>Sign in and saved carriers.</b> An account keeps your carriers, entered dates and edits between visits. A password or a one-use email link signs you in; the link needs email delivery. The FMCSA lookup stays open to anyone.</li>
             <li><b>Dashboard.</b> Every carrier you keep in one place, with its score, its next deadline and how many items are already closed.</li>
             <li><b>Calendar feed.</b> Subscribe once to a private web address and each dated obligation lands in Google, Apple or Outlook calendar, with a reminder 14 days ahead.</li>
             <li><b>Done tracking.</b> Mark an item done and the score recalculates at once. Show it again if the situation changes.</li>
-            <li><b>Team seats.</b> Invite a partner, bookkeeper or consultant to the same carrier list, as editor or view-only.</li>
-            <li><b>Monday digest.</b> One email each Monday with the deadlines that moved closer, sent to everyone on the account.</li>
-            <li><b>Export.</b> The full report as CSV or JSON, marked "prepared for" a name, for a broker, insurer or accountant.</li>
+            <li><b>Team seats.</b> Invite a partner, bookkeeper or consultant to the same carrier list, as editor or view-only. The invite arrives by email when the site can send mail.</li>
+            <li><b>Monday digest.</b> One email each Monday with what is due in the next 30 days for each carrier, sent to every account that turns it on. It needs email delivery to send.</li>
+            <li><b>Export.</b> The full report as a CSV or JSON file for a broker, an insurer or an accountant. A report opened while signed in is marked "prepared for" that account.</li>
             <li><b>Printable checklists.</b> The driver qualification file and the new-entrant audit file as sheets you can print and tick off.</li>
-            <li><b>Change log.</b> Every date you enter or change is recorded, with who did it and when.</li>
-            <li><b>Dated reminders.</b> An email as each deadline comes within 90, 30 and 7 days, once for each deadline.</li>
+            <li><b>Change log.</b> Every date you enter or change is recorded, with the old value, the new value and the day.</li>
+            <li><b>Dated reminders.</b> An email as each deadline comes within 90, 30 and 7 days, once for each deadline. It needs email delivery to send.</li>
             <li><b>One owner per carrier.</b> The first account that checks a carrier owns it, and its dates. A second account can read the report; it changes dates only when the owner invites it.</li>
-            <li><b>Files with the dates.</b> Upload the insurance certificate, medical cards and MVRs to the carrier, up to 1.4 MB each, and keep the proof beside the deadline.</li>
+            <li><b>Files with the dates.</b> Upload the insurance certificate, medical cards and MVRs to the carrier, up to 1.4 MB each and twenty files per carrier, and keep the proof beside the deadline.</li>
             <li><b>Broker status page.</b> A read-only web page with authority, insurance dates and open items that you can send to a broker, an insurer or a shipper.</li>
             <li><b>Search, sort and what changed.</b> Find a carrier by name or USDOT, sort by the next deadline, and see what moved since your last visit.</li>
             <li><b>Search by company name.</b> A new carrier knows its name before its USDOT number, so the public census file can be searched by name and gives back the matching numbers.</li>
-            <li><b>Driver self-service link.</b> Send one driver a one-use address. They enter their own CDL, medical card, MVR and Clearinghouse dates, and can photograph the card, from a phone.</li>
+            <li><b>Driver self-service link.</b> Send one driver a one-use address. They enter their own CDL, medical card, MVR and Clearinghouse dates, and can attach a photo of the card, from a phone.</li>
             <li><b>Driver file meter.</b> Each driver shows the four file items Rigdue can see, from 0/4 to 4/4, with the missing one named.</li>
-            <li><b>Filing check.</b> FMCSA's insurance filing, the insurer on it and the renewal date you entered are compared, and a disagreement is named before the authority pays for it.</li>
+            <li><b>Filing check.</b> FMCSA's insurance filing is compared with the insurer and renewal date you entered, and a disagreement is named before it costs the authority.</li>
             <li><b>Insurance filing page.</b> A plain-English guide to financial responsibility, with a working USDOT check of the coverage on file, the required minimum and the BOC-3 agent.</li>
-            <li><b>Rule review page.</b> Every check with its citation, the date it was last read against the regulation, and what changed. The review date is on each report.</li>
+            <li><b>Rule review page.</b> Every check with its citation, the date it was last read against the regulation, and what changed since.</li>
             <li><b>Audit binder.</b> One printable set — carrier record, open items with the next step, driver dates and the proof on file — in the order an auditor asks.</li>
             <li><b>Waiting on someone.</b> Park an item on the insurer or an agent, with a date. It stays in the list and in the score, so parking never hides a deadline.</li>
             <li><b>Password and devices.</b> Change the password while signed in, see the signed-in devices, and sign the others out.</li>
             <li><b>Download everything.</b> Every carrier, date, driver and file name in one JSON file, so the records are not locked in.</li>
-            <li><b>Twenty-three cited checks.</b> Each item names its regulation, so nothing here is an unexplained opinion.</li>
+            <li><b>Twenty-three cited checks.</b> Each item names its source — a regulation or the FMCSA record behind it — so nothing here is an unexplained opinion.</li>
             <li><b>Real CSA data.</b> The measured rate per BASIC, FMCSA's own alert flag, the inspections and violations behind it in plain English, and the defects written up again and again.</li>
             <li><b>Trucks and recalls.</b> The VINs from the carrier's roadside inspections, decoded, with every open NHTSA safety recall on those make, model and year trucks.</li>
-            <li><b>Tester feedback.</b> Every check has a "Something is wrong here" button, and the audit binder has a note box. What a tester sends is saved, with the page and the check, so a wrong date can be fixed from the report itself.</li>
+            <li><b>Tester feedback.</b> Every gap check has a "Something is wrong here" button, and the audit binder has a note box. What a tester sends is saved, with the page and the check, so a wrong date can be fixed from the report itself.</li>
             <li><b>Cost per mile.</b> The national diesel price plus your own miles, miles per gallon and other cost, to show fuel cost per mile and the all-in number. Your numbers stay in your browser.</li>
             <li><b>Real carrier data.</b> Any USDOT number resolves against the FMCSA public census file and the SAFER snapshot — legal name, USDOT status, operating authority, MCS-150 date, and 24 months of roadside inspections and crashes.</li>
           </ul>
@@ -849,6 +927,51 @@
       </div>
     </main>
 
+    <noscript>
+      <section class="feat-fallback" aria-label="All 36 features">
+        <h1>Features &amp; Capabilities</h1>
+        <p class="muted">36 things Rigdue does for a small carrier. JavaScript is off in this browser, so these links open the plain lists. The slide tour needs JavaScript.</p>
+        <ol class="feat-fallback-list">
+            <li><b>01 · Report ·</b> <a href="#features/01">Readiness score</a> — A 0–100 score with a Ready / Needs attention / Action needed grade, so the state of the authority is one number before it is twenty rows. <a class="feat-fallback-go" href="#check">Check a carrier</a></li>
+            <li><b>02 · Report ·</b> <a href="#features/02">Severity-ranked gaps</a> — Critical, warning and upcoming items, each with what is wrong, why it costs money, and the concrete next step. <a class="feat-fallback-go" href="#check">Open the gap list</a></li>
+            <li><b>03 · Calendar ·</b> <a href="#features/03">Twelve-month calendar</a> — Every dated obligation for the next year — insurance renewal, MCS-150, UCR, audit window, CDL and medical expiries — in the order they will hit. <a class="feat-fallback-go" href="#check/calendar">Open the 12-month calendar</a></li>
+            <li><b>04 · Drivers ·</b> <a href="#features/04">Driver file tracker</a> — CDL, DOT medical card, annual MVR and Clearinghouse annual query per driver, with days remaining. <a class="feat-fallback-go" href="#check/drivers">Open the driver files</a></li>
+            <li><b>05 · Safety ·</b> <a href="#features/05">Safety (CSA) review</a> — All seven BASICs with the measured rate, FMCSA's own alert flag, the inspections and violations behind it, and the usual cause and fix for each one. <a class="feat-fallback-go" href="#check/csa">Open the Safety (CSA) tab</a></li>
+            <li><b>06 · Report ·</b> <a href="#features/06">Printable snapshot</a> — A one-page PDF-style summary a carrier can hand to a broker, an insurer or a new-entrant auditor. <a class="feat-fallback-go" href="#check">Open the printable snapshot</a></li>
+            <li><b>07 · Account ·</b> <a href="#features/07">Sign in and saved carriers</a> — An account keeps your carriers, entered dates and edits between visits. A password or a one-use email link signs you in; the link needs email delivery. The FMCSA lookup stays open to anyone. <a class="feat-fallback-go" href="#account">Sign in or create an account</a></li>
+            <li><b>08 · Account ·</b> <a href="#features/08">Dashboard</a> — Every carrier you keep in one place, with its score, its next deadline and how many items are already closed. <a class="feat-fallback-go" href="#account">Open your dashboard</a></li>
+            <li><b>09 · Calendar ·</b> <a href="#features/09">Calendar feed</a> — Subscribe once to a private web address and each dated obligation lands in Google, Apple or Outlook calendar, with a reminder 14 days ahead. <a class="feat-fallback-go" href="#account/calendar">Open the calendar feed</a></li>
+            <li><b>10 · Report ·</b> <a href="#features/10">Done tracking</a> — Mark an item done and the score recalculates at once. Show it again if the situation changes. <a class="feat-fallback-go" href="#check">Mark an item done</a></li>
+            <li><b>11 · Team ·</b> <a href="#features/11">Team seats</a> — Invite a partner, bookkeeper or consultant to the same carrier list, as editor or view-only. The invite arrives by email when the site can send mail. <a class="feat-fallback-go" href="#account/team">Invite your team</a></li>
+            <li><b>12 · Team ·</b> <a href="#features/12">Monday digest</a> — One email each Monday with what is due in the next 30 days for each carrier, sent to every account that turns it on. It needs email delivery to send. <a class="feat-fallback-go" href="#account/email">Open the Monday email settings</a></li>
+            <li><b>13 · Records ·</b> <a href="#features/13">Export</a> — The full report as a CSV or JSON file for a broker, an insurer or an accountant. A report opened while signed in is marked &quot;prepared for&quot; that account. <a class="feat-fallback-go" href="#account/email">Open the CSV export</a></li>
+            <li><b>14 · Records ·</b> <a href="#features/14">Printable checklists</a> — The driver qualification file and the new-entrant audit file as sheets you can print and tick off. <a class="feat-fallback-go" href="#checklists">Open the printable checklists</a></li>
+            <li><b>15 · Records ·</b> <a href="#features/15">Change log</a> — Every date you enter or change is recorded, with the old value, the new value and the day. <a class="feat-fallback-go" href="#account/changes">Open the change log</a></li>
+            <li><b>16 · Calendar ·</b> <a href="#features/16">Dated reminders</a> — An email as each deadline comes within 90, 30 and 7 days, once for each deadline. It needs email delivery to send. <a class="feat-fallback-go" href="#account/email">Open the reminder settings</a></li>
+            <li><b>17 · Team ·</b> <a href="#features/17">One owner per carrier</a> — The first account that checks a carrier owns it, and its dates. A second account can read the report; it changes dates only when the owner invites it. <a class="feat-fallback-go" href="#account">Open your account</a></li>
+            <li><b>18 · Records ·</b> <a href="#features/18">Files with the dates</a> — Upload the insurance certificate, medical cards and MVRs to the carrier, up to 1.4 MB each and twenty files per carrier, and keep the proof beside the deadline. <a class="feat-fallback-go" href="#account/files">Upload a file</a></li>
+            <li><b>19 · Filing ·</b> <a href="#features/19">Broker status page</a> — A read-only web page with authority, insurance dates and open items that you can send to a broker, an insurer or a shipper. <a class="feat-fallback-go" href="#account/broker">Make a broker link</a></li>
+            <li><b>20 · Account ·</b> <a href="#features/20">Search, sort and what changed</a> — Find a carrier by name or USDOT, sort by the next deadline, and see what moved since your last visit. <a class="feat-fallback-go" href="#account">Search your carriers</a></li>
+            <li><b>21 · Account ·</b> <a href="#features/21">Search by company name</a> — A new carrier knows its name before its USDOT number, so the public census file can be searched by name and gives back the matching numbers. <a class="feat-fallback-go" href="#check">Search by company name</a></li>
+            <li><b>22 · Drivers ·</b> <a href="#features/22">Driver self-service link</a> — Send one driver a one-use address. They enter their own CDL, medical card, MVR and Clearinghouse dates, and can attach a photo of the card, from a phone. <a class="feat-fallback-go" href="#check/drivers">Send a driver link</a></li>
+            <li><b>23 · Drivers ·</b> <a href="#features/23">Driver file meter</a> — Each driver shows the four file items Rigdue can see, from 0/4 to 4/4, with the missing one named. <a class="feat-fallback-go" href="#check/drivers">Open the driver files</a></li>
+            <li><b>24 · Filing ·</b> <a href="#features/24">Filing check</a> — FMCSA's insurance filing is compared with the insurer and renewal date you entered, and a disagreement is named before it costs the authority. <a class="feat-fallback-go" href="#check/records">Open the filing check</a></li>
+            <li><b>25 · Filing ·</b> <a href="#features/25">Insurance filing page</a> — A plain-English guide to financial responsibility, with a working USDOT check of the coverage on file, the required minimum and the BOC-3 agent. <a class="feat-fallback-go" href="/insurance">Open the insurance filing page</a></li>
+            <li><b>26 · Rules ·</b> <a href="#features/26">Rule review page</a> — Every check with its citation, the date it was last read against the regulation, and what changed since. <a class="feat-fallback-go" href="#rules">Open the rule set</a></li>
+            <li><b>27 · Records ·</b> <a href="#features/27">Audit binder</a> — One printable set — carrier record, open items with the next step, driver dates and the proof on file — in the order an auditor asks. <a class="feat-fallback-go" href="#account/binder">Open the audit binder</a></li>
+            <li><b>28 · Report ·</b> <a href="#features/28">Waiting on someone</a> — Park an item on the insurer or an agent, with a date. It stays in the list and in the score, so parking never hides a deadline. <a class="feat-fallback-go" href="#check">Park an item on someone</a></li>
+            <li><b>29 · Account ·</b> <a href="#features/29">Password and devices</a> — Change the password while signed in, see the signed-in devices, and sign the others out. <a class="feat-fallback-go" href="#account/password">Open password and devices</a></li>
+            <li><b>30 · Records ·</b> <a href="#features/30">Download everything</a> — Every carrier, date, driver and file name in one JSON file, so the records are not locked in. <a class="feat-fallback-go" href="#account/binder">Download everything</a></li>
+            <li><b>31 · Rules ·</b> <a href="#features/31">Twenty-three cited checks</a> — Each item names its source — a regulation or the FMCSA record behind it — so nothing here is an unexplained opinion. <a class="feat-fallback-go" href="#rules">See all cited checks</a></li>
+            <li><b>32 · Safety ·</b> <a href="#features/32">Real CSA data</a> — The measured rate per BASIC, FMCSA's own alert flag, the inspections and violations behind it in plain English, and the defects written up again and again. <a class="feat-fallback-go" href="#check/csa">Open the Safety (CSA) tab</a></li>
+            <li><b>33 · Safety ·</b> <a href="#features/33">Trucks and recalls</a> — The VINs from the carrier's roadside inspections, decoded, with every open NHTSA safety recall on those make, model and year trucks. <a class="feat-fallback-go" href="#check/equipment">Open trucks and recalls</a></li>
+            <li><b>34 · Report ·</b> <a href="#features/34">Tester feedback</a> — Every gap check has a &quot;Something is wrong here&quot; button, and the audit binder has a note box. What a tester sends is saved, with the page and the check, so a wrong date can be fixed from the report itself. <a class="feat-fallback-go" href="#check">Report a wrong check</a></li>
+            <li><b>35 · Report ·</b> <a href="#features/35">Cost per mile</a> — The national diesel price plus your own miles, miles per gallon and other cost, to show fuel cost per mile and the all-in number. Your numbers stay in your browser. <a class="feat-fallback-go" href="#check/cost">Open cost per mile</a></li>
+            <li><b>36 · Data ·</b> <a href="#features/36">Real carrier data</a> — Any USDOT number resolves against the FMCSA public census file and the SAFER snapshot — legal name, USDOT status, operating authority, MCS-150 date, and 24 months of roadside inspections and crashes. <a class="feat-fallback-go" href="#check">Check a USDOT number</a></li>
+        </ol>
+      </section>
+    </noscript>
+
     <footer class="footer">
       <p>
         Data sources: FMCSA Licensing &amp; Insurance, SAFER/MCMIS, the Safety Measurement System, and the FMCSA open data
@@ -857,7 +980,7 @@
       <p class="muted">Informational tool. Not legal advice. Not affiliated with or endorsed by FMCSA or DOT.</p>
     </footer>
 
-    <script src="/app.js?v=20261215a" type="module"></script>
-    <script src="/features.js?v=20261215b" type="module"></script>
+    <script src="/app.js?v=20261215e" type="module"></script>
+    <script src="/features.js?v=20261215d" type="module"></script>
   </body>
 </html>

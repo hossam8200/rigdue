@@ -101,8 +101,11 @@ helper on every interpolated string, so carrier names and driver names cannot in
 
 Two levels of navigation, both hash-based:
 
-- top-level views — `#check` (default), `#about` (the product) and `#about-us` (the team);
-- report tabs — Gaps, 12-month calendar, Your records, Drivers, Safety (CSA), Cost per mile.
+- top-level views — `#check` (default), `#features` (the 36-slide tour), `#about` (the product) and `#about-us` (the team);
+- report tabs — Gaps, 12-month calendar, Your records, Drivers, Safety (CSA), Trucks & recalls, Cost per mile — and `#check/<tab>` opens one of them;
+- account panels — `#account/<section>` (`calendar`, `team`, `email`, `files`, `broker`, `binder`, `password`, `changes`) opens the account view scrolled to that panel.
+
+A feature slide links to the exact screen for its feature. `/features/NN` is the share address: the Worker puts slide NN's title, text and photo in the `og:` and `twitter:` card and in the preload hint, and the tour opens that slide. `#features/NN` opens slide NN directly. Without JavaScript, the page carries a static list of the 36 features (`<noscript>`), and `features.js` hides its own fallback copy when the deck builds.
 
 Printing is a stylesheet concern, not a second renderer: `@media print` hides the chrome, the tabs and the
 about views, and prints the visible panel as a one-page snapshot.
@@ -190,6 +193,7 @@ POST /api/feedback                -> tester feedback: one check on the report, o
 POST /api/account/password        -> change the password, sign out the other devices
 GET|POST /api/account/sessions    -> list signed-in devices, or sign out the others
 GET  /api/account/export.json     -> the whole account in one JSON file
+GET  /features/NN                 -> index.html with slide NN in the link preview meta
 ```
 
 Every non-GET request is refused unless its `Origin` is this site (`crossOrigin()` in `worker/index.js`).

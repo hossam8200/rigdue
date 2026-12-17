@@ -2759,3 +2759,408 @@ body.feat-open {
     transition: none;
   }
 }
+
+/* =======================================================================
+   Features page: share links, menu search and tags, static list, short
+   screens, and phone safe areas.
+   ======================================================================= */
+
+body.feat-open,
+#view-features:not([hidden]) {
+  background: #061a2c;
+}
+
+/* A slide button that opens a report puts the score card below the sticky top bar. */
+#report {
+  scroll-margin-top: 78px;
+}
+
+.feat-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.feat-share {
+  display: inline-flex;
+  align-items: center;
+  padding: 10px 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #eaf3ff;
+  background: rgba(6, 26, 44, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.feat-share:hover {
+  background: rgba(233, 182, 90, 0.2);
+  border-color: rgba(233, 182, 90, 0.7);
+}
+
+.feat-share:focus-visible {
+  outline: 2px solid #e9b65a;
+  outline-offset: 2px;
+}
+
+.feat-share.is-done {
+  background: #e9b65a;
+  border-color: #e9b65a;
+  color: #061a2c;
+}
+
+/* ---- Jump menu: search box and tag filters ---- */
+.feat-menu-tools {
+  max-width: 1100px;
+  margin: 0 auto 14px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+.feat-menu-search {
+  flex: 1 1 240px;
+  min-width: 200px;
+}
+
+.feat-menu-search input {
+  width: 100%;
+  padding: 11px 14px;
+  font: inherit;
+  font-size: 15px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 12px;
+  outline: none;
+}
+
+.feat-menu-search input::placeholder {
+  color: rgba(234, 243, 255, 0.55);
+}
+
+.feat-menu-search input:focus-visible {
+  border-color: #e9b65a;
+  box-shadow: 0 0 0 3px rgba(233, 182, 90, 0.22);
+}
+
+.feat-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.feat-chip {
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(234, 243, 255, 0.82);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.feat-chip:hover {
+  border-color: rgba(233, 182, 90, 0.6);
+}
+
+.feat-chip.is-on {
+  background: #e9b65a;
+  border-color: #e9b65a;
+  color: #061a2c;
+}
+
+.feat-chip:focus-visible {
+  outline: 2px solid #e9b65a;
+  outline-offset: 2px;
+}
+
+.feat-menu-count {
+  flex: 1 0 100%;
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(234, 243, 255, 0.6);
+}
+
+.feat-menu-list li[hidden] {
+  display: none;
+}
+
+/* ---- Static list: shown when the script does not build the deck ---- */
+.feat-fallback {
+  margin: 0 calc(50% - 50vw);
+  padding: 36px clamp(16px, 5vw, 64px) 48px;
+  background: #f4f1e8;
+  color: #12324a;
+}
+
+.feat-fallback[hidden] {
+  display: none;
+}
+
+.feat-fallback h1 {
+  margin: 0 0 8px;
+  font-size: clamp(26px, 4vw, 40px);
+  letter-spacing: -0.03em;
+}
+
+.feat-fallback-list {
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 28px;
+  max-width: 1200px;
+}
+
+.feat-fallback-list li {
+  padding: 12px 0;
+  border-top: 1px solid rgba(18, 50, 74, 0.14);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.feat-fallback-list b {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8a6417;
+}
+
+.feat-fallback-list a {
+  color: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.feat-fallback-go {
+  display: inline-block;
+  margin-top: 4px;
+  font-weight: 600 !important;
+  color: #12324a !important;
+}
+
+@media (max-width: 760px) {
+  .feat-fallback-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---- Phone safe areas ---- */
+.feat-menu-btn {
+  left: calc(22px + env(safe-area-inset-left, 0px));
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+}
+
+.feat-hud {
+  right: calc(20px + env(safe-area-inset-right, 0px));
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+}
+
+.feat-chrome {
+  top: calc(18px + env(safe-area-inset-top, 0px));
+  left: calc(22px + env(safe-area-inset-left, 0px));
+}
+
+.feat-deck {
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 640px) {
+  .feat-menu-btn {
+    left: calc(12px + env(safe-area-inset-left, 0px));
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .feat-hud {
+    right: calc(12px + env(safe-area-inset-right, 0px));
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .feat-chrome {
+    top: calc(12px + env(safe-area-inset-top, 0px));
+    left: calc(14px + env(safe-area-inset-left, 0px));
+  }
+
+  .feat-menu {
+    padding-top: calc(18px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .feat-menu-search {
+    flex-basis: 100%;
+  }
+
+  .feat-menu-list a {
+    grid-template-columns: auto 1fr;
+  }
+}
+
+/* ---- Short screens: a phone in landscape, a small window, a zoomed page.
+   The deck is exactly the screen below the top bar, and the text panel
+   shrinks and scrolls inside the slide so the buttons stay on screen. ---- */
+@media (max-height: 560px) {
+  .feat-chrome {
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    left: calc(12px + env(safe-area-inset-left, 0px));
+  }
+
+  .feat-chrome-title {
+    font-size: 10px;
+  }
+
+  .feat-chrome-sub {
+    display: none;
+  }
+
+  .feat-big {
+    top: 2px;
+    right: 12px;
+    font-size: clamp(56px, 24vh, 110px);
+  }
+
+  .feat-rail {
+    display: none;
+  }
+
+  .feat-hint {
+    display: none;
+  }
+
+  .feat-body {
+    width: min(760px, calc(100% - 24px));
+    max-height: calc(var(--feat-h) - 50px);
+    margin-bottom: 44px;
+    padding: 12px 16px 11px;
+    border-radius: 14px;
+    overflow-y: auto;
+  }
+
+  .feat-kicker {
+    gap: 8px;
+    font-size: 10px;
+  }
+
+  .feat-tag {
+    padding: 3px 8px;
+  }
+
+  .feat-slide h2 {
+    max-width: 34ch;
+    margin-top: 6px;
+    font-size: clamp(19px, 6vh, 30px);
+  }
+
+  .feat-text {
+    max-width: 76ch;
+    margin-top: 6px;
+    font-size: 13px;
+    line-height: 1.42;
+  }
+
+  .feat-foot {
+    margin-top: 9px;
+    gap: 8px;
+  }
+
+  .feat-foot .feat-note {
+    display: none;
+  }
+
+  .feat-cta {
+    padding: 7px 12px;
+    font-size: 12px;
+  }
+
+  .feat-share {
+    padding: 6px 11px;
+    font-size: 12px;
+  }
+
+  .feat-menu-btn {
+    left: calc(8px + env(safe-area-inset-left, 0px));
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    padding: 6px 10px;
+    font-size: 11px;
+  }
+
+  .feat-hud {
+    right: calc(8px + env(safe-area-inset-right, 0px));
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
+  }
+
+  .feat-count {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+
+  .feat-arrow {
+    width: 30px;
+    height: 30px;
+    font-size: 13px;
+  }
+
+  .feat-intro {
+    padding: 10px;
+  }
+
+  .feat-intro-card {
+    max-height: calc(var(--feat-h) - 16px);
+    padding: 16px 18px 15px;
+    overflow-y: auto;
+  }
+
+  .feat-intro-title {
+    margin-top: 6px;
+    font-size: clamp(22px, 7vh, 36px);
+  }
+
+  .feat-intro-text {
+    margin-top: 6px;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .feat-intro-start {
+    margin-top: 10px;
+    padding: 8px 16px;
+    font-size: 13px;
+  }
+
+  .feat-menu {
+    padding-top: 12px;
+    padding-bottom: 18px;
+  }
+
+  .feat-menu-head {
+    margin-bottom: 10px;
+  }
+
+  .feat-menu-tools {
+    margin-bottom: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feat-share,
+  .feat-chip {
+    transition: none;
+  }
+}
